@@ -1,6 +1,6 @@
 # GAWA Downloader
 
-[English](README.md) | [日本語](README.ja.md)
+[English](README.md) | [日本語](README_ja.md)
 
 AutoHotkey v1.1 で作成された、ダークテーマ採用の多機能 **yt-dlp** 用 GUI フロントエンドです。  
 コマンドラインを直接操作することなく、フォーマットの優先順位（`-S`）の細かな指定、URLパターンごとのファイル名テンプレート、`aria2c` による高速ダウンロード、複数URLの一括管理などを直感的に行えます。また、必要に応じて生のコマンドライン引数を直接編集・実行するモードも備えています。
@@ -65,7 +65,7 @@ AutoHotkey v1.1 で作成された、ダークテーマ採用の多機能 **yt-d
 リリース版の ZIP ファイルには以下のファイルが含まれています：
 * `GAWA.exe` / `GAWA_x86.exe` – コンパイル済み実行ファイル（32bit版 / 64bit版）
 * `GAWA.ahk` – AutoHotkey v1.1 用ソーススクリプト
-* `README_ja.txt` / `README.md` – ドキュメント
+* `README.txt` / `README_ja.txt` – ドキュメント
 * `resources\` – アイコン等の必須リソースフォルダ（実行ファイルやスクリプトと同じ階層に配置したままご使用ください）
 
 ---
@@ -75,7 +75,7 @@ AutoHotkey v1.1 で作成された、ダークテーマ採用の多機能 **yt-d
 ### 必要なもの
 * **OS:** Windows 10 / 11
 * **AutoHotkey:** [AutoHotkey v1.1](https://autohotkey.com) *(※`GAWA.ahk` を直接実行する場合のみ必要です。`GAWA.exe` / `GAWA_x86.exe` を使用する場合は不要です)*
-* **yt-dlp:** [yt-dlp 公式リポジトリ](https://github.com) から `yt-dlp.exe` をダウンロードしてください。
+* **yt-dlp:** [yt-dlp 公式リポジトリ](https://github.com/yt-dlp/yt-dlp) から `yt-dlp.exe` をダウンロードしてください。
 
 ### 併用を推奨する外部ツール（任意）
 * **FFmpeg** (`ffmpeg.exe`) – 映像と音声の結合、サムネイル・チャプターの埋め込み、音声抽出（`-x`）に必要です。

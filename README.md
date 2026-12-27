@@ -1,3 +1,4 @@
+<img width="1166" height="721" alt="644_mini2" src="https://github.com/user-attachments/assets/25a5fbeb-4a80-4414-8e7e-d6f788adef43" />
 # GAWA Downloader
 
 [🇯🇵 日本語ドキュメント (README_ja.md)](README_ja.md)

@@ -9,7 +9,7 @@ AutoHotkey v1.1 で作成された、ダークテーマ採用の多機能 **yt-d
 
 | Standard View (Default) | Compact Layout |
 | :---: | :---: |
-| <img src="https://github.com/YK-507/GAWA-Downloader/blob/main/images/MainWindow_std.png" alt="Standard View" width="420"> | <img src="https://github.com/YK-507/GAWA-Downloader/blob/main/images/MainWindow_mini.png" alt="Custom Rules View" width="420"> |
+| <img src="images/MainWindow_std.png" alt="Standard View" width="420"> | <img src="images/MainWindow_mini.png" alt="Custom Rules View" width="420"> |
 
 ---
 

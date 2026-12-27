@@ -1,0 +1,28 @@
+# User settings & auto-generated config files
+settings.ini
+standard_fields.conf
+all_fields.conf
+
+# Sensitive / personal files
+cookies.txt
+*.log
+
+# External binaries (users download these separately)
+yt-dlp.exe
+ffmpeg.exe
+ffprobe.exe
+aria2c.exe
+deno.exe
+
+# Temporary & OS files
+*.tmp
+*.bak
+~*
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Release archives
+*.zip
+*.7z
+*.rar

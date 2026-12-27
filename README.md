@@ -1,2 +1,2 @@
 # GAWA-Downloader
-My yt-dlp GUI
+AutoHotkey-based GUI frontend for yt-dlp.

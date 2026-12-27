@@ -10,7 +10,7 @@ Designed for users who want fine-grained control over format sorting (`-S`), sit
 
 | Standard View (Default) | Custom Site Rules Active |
 | :---: | :---: |
-| <img src="E:\DL\645_1std.png" alt="Standard View" width="420"> | <img src="E:\DL\645_2mini.png" alt="Custom Rules View" width="420"> |
+| <img src="E:\DL\645_1std.png" alt="Standard View" width="420"> | <img src="https://github.com/YK-507/GAWA-Downloader/blob/main/images/MaineWindow_mini.png" alt="Custom Rules View" width="420"> |
 
 ---
 

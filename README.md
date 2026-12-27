@@ -10,7 +10,7 @@ Designed for users who want fine-grained control over format sorting (`-S`), sit
 
 | Standard View (Default) | Compact Layout |
 | :---: | :---: |
-| <img src="images/MainWindow_std.png" alt="Standard View" width="420"> | <img src="images/MainWindow_mini.png" alt="Custom Rules View" width="420"> |
+| <img src="images/MainWindow_std.png" alt="Standard View" width="420"> | <img src="images/MainWindow_mini.png" alt="Compact Layout" width="420"> |
 
 ---
 

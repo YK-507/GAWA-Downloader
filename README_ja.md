@@ -63,7 +63,7 @@ AutoHotkey v1.1 で作成された、ダークテーマ採用の多機能 **yt-d
 ## 同梱ファイル（Release ZIP の内容）
 
 リリース版の ZIP ファイルには以下のファイルが含まれています：
-* `GAWA.exe` / `GAWA_x86.exe` – コンパイル済み実行ファイル（32bit版 / 64bit版）
+* `GAWA.exe` / `GAWA_x86.exe` – コンパイル済み実行ファイル（64bit版 / 32bit版）
 * `GAWA.ahk` – AutoHotkey v1.1 用ソーススクリプト
 * `README.txt` / `README_ja.txt` – ドキュメント
 * `resources\` – アイコン等の必須リソースフォルダ（実行ファイルやスクリプトと同じ階層に配置したままご使用ください）

@@ -81,7 +81,7 @@ Download the latest archive from [Releases](../../releases).
 ### Prerequisites
 * **OS:** Windows 10 / 11
 * **AutoHotkey:** [AutoHotkey v1.1](https://autohotkey.com) *(Only required if running `GAWA.ahk` directly; not needed for `GAWA.exe` / `GAWA_x86.exe`)*
-* **yt-dlp:** Download `yt-dlp.exe` from the [official yt-dlp repository](https://github.com).
+* **yt-dlp:** Download `yt-dlp.exe` from the [official yt-dlp repository](https://github.com/yt-dlp/yt-dlp).
 
 ### Optional Recommended Tools
 * **FFmpeg (`ffmpeg.exe`):** Required for merging separate video/audio streams, embedding thumbnails/chapters, and audio extraction (`-x`).

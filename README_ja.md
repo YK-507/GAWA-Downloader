@@ -1,6 +1,6 @@
 # GAWA Downloader
 
-[English](README.md) | [日本語](README_ja.md)
+[🇺🇸 English Documentation (README.md)](README.md)
 
 AutoHotkey v1.1 で作成された、ダークテーマ採用の多機能 **yt-dlp** 用 GUI フロントエンドです。  
 コマンドラインを直接操作することなく、フォーマットの優先順位（`-S`）の細かな指定、URLパターンごとのファイル名テンプレート、`aria2c` による高速ダウンロード、複数URLの一括管理などを直感的に行えます。また、必要に応じて生のコマンドライン引数を直接編集・実行するモードも備えています。

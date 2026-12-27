@@ -8,9 +8,9 @@ Designed for users who want fine-grained control over format sorting (`-S`), sit
 
 ## Screenshots
 
-| Standard View (Default) | Compact Layout |
+| Standard View (Default) | Mini View |
 | :---: | :---: |
-| <img src="images/MainWindow_std.png" alt="Standard View" width="420"> | <img src="images/MainWindow_mini.png" alt="Compact Layout" width="420"> |
+| <img src="images/MainWindow_std.png" alt="Standard View" width="420"> | <img src="images/MainWindow_mini.png" alt="Mini View" width="420"> |
 
 ---
 

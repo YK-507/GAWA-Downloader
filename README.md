@@ -6,7 +6,11 @@
 A feature-rich, dark-themed GUI frontend for **yt-dlp** built with AutoHotkey v1.1.  
 Designed for users who want fine-grained control over format sorting (`-S`), site-specific filename templates, `aria2c` acceleration, and batch URL management without touching the command line—while still offering full raw CLI flexibility when needed.
 
-![GAWA Downloader Screenshot](ここにスクリーンショット画像をドラッグ＆ドロップしたURLを貼る)
+## Screenshots
+
+| Standard View (Default) | Custom Site Rules Active |
+| :---: | :---: |
+| <img src="E:\DL\645_1std.png" alt="Standard View" width="420"> | <img src="E:\DL\645_2mini.png" alt="Custom Rules View" width="420"> |
 
 ---
 

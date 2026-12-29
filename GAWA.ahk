@@ -36,7 +36,7 @@ global PasteFeedbackText := "" ;貼り付け結果の一時フィードバック
 global PasteFeedbackIsError := false
 global PasteFeedbackFlashHidden := false
 global PasteFeedbackBlinkCount := 0
-
+global LastMoveHwnd := 0
 
 ; 保存・復元したいコントロールの変数名一覧
 global SaveControls := [ "V_res", "V_fps", "V_hdr", "V_size"
@@ -92,10 +92,28 @@ console_title:="--console-title --progress-template ""download-title:Downloading
 global UiScale := 1.0
 
 CalcAutoFitScale(baseW, baseH) {
+    global IniFile
     dpiScale := A_ScreenDPI / 96.0
     SysGet, Mon, MonitorWorkArea
     workW := MonRight - MonLeft
     workH := MonBottom - MonTop
+
+    ; 前回保存された Main_Mini の位置がある場合は、そのモニターの作業領域を優先取得
+    IniRead, posStr, %IniFile%, WindowPos, Main_Mini, ERROR
+    parts := StrSplit(posStr, "|")
+    if (parts[1] = "PHYS" && parts.Length() >= 5) {
+        VarSetCapacity(rc, 16, 0)
+        NumPut(parts[2], rc, 0, "Int"), NumPut(parts[3], rc, 4, "Int")
+        NumPut(parts[2] + parts[4], rc, 8, "Int"), NumPut(parts[3] + parts[5], rc, 12, "Int")
+        hMon := DllCall("MonitorFromRect", "Ptr", &rc, "UInt", 0, "Ptr")
+        if (hMon) {
+            VarSetCapacity(mi, 40, 0), NumPut(40, mi, 0, "UInt")
+            if (DllCall("GetMonitorInfoW", "Ptr", hMon, "Ptr", &mi)) {
+                workW := NumGet(mi, 28, "Int") - NumGet(mi, 20, "Int")
+                workH := NumGet(mi, 32, "Int") - NumGet(mi, 24, "Int")
+            }
+        }
+    }
 
     estW := (baseW + 20) * dpiScale
     estH := (baseH + 45) * dpiScale
@@ -106,6 +124,7 @@ CalcAutoFitScale(baseW, baseH) {
 
     return (scale < 1.0) ? scale : 1.0
 }
+
 
 S_Opt(optStr) {
     global UiScale
@@ -186,6 +205,7 @@ NumericComboHwndMap := {}
 ActiveBtnHwnd := 0
 HoverBtnHwnd := 0
 ActiveClearHwnd := 0
+LastMoveHwnd := 0
 
 ; 既存ツールチップの破棄
 For tipHwnd, tipObj in CustomTooltips {
@@ -259,10 +279,10 @@ Gui,Add,Edit,% S_Opt("x12 y46 w1136 h111") " -Wrap HScroll vV_Edit gCheckURLs"
     AddCustomBtn("BtnToolPaths", S_Opt("x1066 y16 w25 h25"), "OnOpenToolPaths",  "@FOLDER", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
     AddCustomBtn("BtnViewMode",  S_Opt("x1108 y16 w40 h25"), "OnToggleViewMode", "@SWITCH", "5B7A9E", "FCFFF9", "6D8DB3", "FCFFF8", "4D6887", "E1E4DF", "565C6F", "969C9D", 1, 1)
     AddCustomBtn("BtnCopyCMD",     S_Opt("x461 y601 w239 h24"), "OnCopyCMD",     "↓ Copy Current Settings to CMD", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1, "1", S_Font("w600 s10"))
-    AddCustomBtn("BtnEditRules",   S_Opt("x161 y391 w25 h25"),  "OnEditRules",   "@GEAR",  "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
-    AddCustomBtn("BtnEditAria2",   S_Opt("x837 y517 w25 h25"),  "OnEditAria2",   "@GEAR",  "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
-    AddCustomBtn("BtnPastePrefix", S_Opt("x602 y391 w25 h25"),  "OnPastePrefix", "@PASTE", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
-    AddCustomBtn("BtnPasteSuffix", S_Opt("x977 y391 w25 h25"),  "OnPasteSuffix", "@PASTE", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
+    AddCustomBtn("BtnEditRules",   S_Opt("x161 y381 w25 h25"),  "OnEditRules",   "@GEAR",  "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
+    AddCustomBtn("BtnEditAria2",   S_Opt("x837 y527 w25 h25"),  "OnEditAria2",   "@GEAR",  "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
+    AddCustomBtn("BtnPastePrefix", S_Opt("x602 y381 w25 h25"),  "OnPastePrefix", "@PASTE", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
+    AddCustomBtn("BtnPasteSuffix", S_Opt("x977 y381 w25 h25"),  "OnPasteSuffix", "@PASTE", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
     AddCustomBtn("BtnClear",     S_Opt("x25 y10 w64 h30"),  "OnClear",         "Clear", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1, "1", S_Font("w600 s11"))
     AddCustomBtn("BtnPaste",     S_Opt("x95 y10 w60 h30"),  "OnPaste",         "Paste", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1, "1", S_Font("w600 s11"))
     AddCustomBtn("BtnDownload",   S_Opt("x961 y210 w135 h42"), "OnDownload",       "Download",    "EC8D1F", "FBFBFF", "ED9733", "FAFAFF", "D57F1C", "E4DCCC", "895212", "8F8F94", 1, 1, "1", S_Font("w600 s16"))
@@ -270,8 +290,8 @@ Gui,Add,Edit,% S_Opt("x12 y46 w1136 h111") " -Wrap HScroll vV_Edit gCheckURLs"
     AddCustomBtn("BtnAllFields",  S_Opt("x834 y251 w102 h28"), "OnAllFields",      "All Fields",  "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1, "1", S_Font("w600 s11"))
     AddCustomBtn("BtnPreview",    S_Opt("x961 y261 w135 h30"), "OnPreview",        "Preview CMD", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1, "1", S_Font("w600 s11"))
     AddCustomBtn("BtnEdit",       S_Opt("x1064 y636 w28 h28"), "OnEdit",           "@EXPAND",     "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
-    AddCustomBtn("BtnDirSelect",    S_Opt("x550 y443 w25 h25"),  "DirSelect",    "@FOLDER", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
-    AddCustomBtn("BtnTmpDirSelect", S_Opt("x1101 y443 w25 h25"), "TmpDirSelect", "@FOLDER", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
+    AddCustomBtn("BtnDirSelect",    S_Opt("x550 y451 w25 h25"),  "DirSelect",    "@FOLDER", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
+    AddCustomBtn("BtnTmpDirSelect", S_Opt("x1101 y451 w25 h25"), "TmpDirSelect", "@FOLDER", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
     AddCustomBtn("BtnRun", S_Opt("x1096 y633 w39 h33"), "OnRun", "@PLAY", "77B877", "F6F8F8", "89BF89", "FAFBFF", "70A770", "E7E7EC", "565C6F", "969C9D", 1, 1)
 
 Gui, Font, % S_Font("w600 s10 c9BA5B0"), Segoe UI
@@ -279,39 +299,41 @@ Gui, Add, Text, % S_Opt("x187 y23 w520 h22") " vV_UrlCount hwndhUrlCount gCustom
 Gui, Add, Text, % S_Opt("x187 y23 w400 h22") " vV_PasteFeedback hwndhPasteFeedback BackgroundTrans Hidden",
     Gui,Font,% S_Font("s10 cE8F3FD w500"),
     Gui,Add,DropDownList,% S_Opt("x957 y16 w76") " vV_tool_version",yt-dlp`n`nFFmpeg`naria2c`nDeno`nGUI
-    Gui,Add,DropDownList,% S_Opt("x30 y391 w129") " vV_filename_template gCheck_filename_template",Title Only`n`nTitle + ID`nTitle + Tech/Spec`nCustom (By Site)`n
-    Gui,Add,ComboBox,% S_Opt("x192 y391 w63") " vV_title_limit",`n170`n`n
-    Gui,Add,ComboBox,% S_Opt("x258 y391 w342") " vV_prefix hwndhComboPrefix gOnClearableComboChange",
-    Gui,Add,ComboBox,% S_Opt("x633 y391 w342") " vV_suffix hwndhComboSuffix gOnClearableComboChange",
-    Gui,Add,ComboBox,% S_Opt("x30 y443 w518") " vV_dl_dir",%DefaultDlDir%`n`n
-    Gui,Add,ComboBox,% S_Opt("x581 y443 w518") " vV_tmp_dir",%DefaultDlDir%`n`n
-    Gui,Add,ComboBox,% S_Opt("x30 y517 w336") " vV_referer gOnClearableComboChange",
-    Gui,Add,DropDownList,% S_Opt("x370 y517 w88") " vV_cookies hwndhCookies",`n`nBrave`nChrome`nChromium`nEdge`nFirefox`nOpera`nSafari`nVivaldi`nWhale`ncookies.txt
-    Gui,Add,ComboBox,% S_Opt("x461 y517 w54") " vV_fragments",4`n`n
-    Gui,Add,DropDownList,% S_Opt("x767 y517 w68") " vV_aria2c gCheck_aria2c hwndhAria2Mode",Off`n`nAuto`nAlways`n
-    Gui,Add,ComboBox,% S_Opt("x868 y517 w50") " vV_aria2c_split",4`n`n
-    Gui,Add,DropDownList,% S_Opt("x965 y517 w143") " vV_window_behavior hwndhWindowBehavior",Auto Close`nKeep Open on Error`n`nAlways Keep Open`n
+    ; --- Filename & Directories & 下段コントロール（ミニ表示） ---
+    Gui,Add,DropDownList,% S_Opt("x30 y381 w129") " vV_filename_template gCheck_filename_template",Title Only`n`nTitle + ID`nTitle + Tech/Spec`nCustom (By Site)`n
+    Gui,Add,ComboBox,% S_Opt("x192 y381 w63") " vV_title_limit",`n170`n`n
+    Gui,Add,ComboBox,% S_Opt("x258 y381 w342") " vV_prefix hwndhComboPrefix gOnClearableComboChange",
+    Gui,Add,ComboBox,% S_Opt("x633 y381 w342") " vV_suffix hwndhComboSuffix gOnClearableComboChange",
+    Gui,Add,ComboBox,% S_Opt("x30 y451 w518") " vV_dl_dir",%DefaultDlDir%`n`n
+    Gui,Add,ComboBox,% S_Opt("x581 y451 w518") " vV_tmp_dir",%DefaultDlDir%`n`n
+    Gui,Add,ComboBox,% S_Opt("x30 y527 w336") " vV_referer gOnClearableComboChange",
+    Gui,Add,DropDownList,% S_Opt("x370 y527 w88") " vV_cookies hwndhCookies",`n`nBrave`nChrome`nChromium`nEdge`nFirefox`nOpera`nSafari`nVivaldi`nWhale`ncookies.txt
+    Gui,Add,ComboBox,% S_Opt("x461 y527 w54") " vV_fragments",4`n`n
+    Gui,Add,DropDownList,% S_Opt("x767 y527 w68") " vV_aria2c gCheck_aria2c hwndhAria2Mode",Off`n`nAuto`nAlways`n
+    Gui,Add,ComboBox,% S_Opt("x868 y527 w50") " vV_aria2c_split",4`n`n
+    Gui,Add,DropDownList,% S_Opt("x965 y527 w143") " vV_window_behavior hwndhWindowBehavior",Auto Close`nKeep Open on Error`n`nAlways Keep Open`n
     Gui,Add,ComboBox,% S_Opt("x174 y638 w887") " vV_custom_cmd hwndhCombo2 gOnClearableComboChange",
 
     Gui,Font,w600 s9 cE8F3FD,Segoe UI
-    Gui,Add,Checkbox,% S_Opt("x1013 y396") " Checked1 vV_clear_affix hwndhChkClearAffix",Auto-Clear Both
-    Gui,Add,Checkbox,% S_Opt("x571 y501") " Checked1 vV_keep_timestamp hwndhChkKeepTimestamp",Keep Timestamp
-    Gui,Add,Checkbox,% S_Opt("x571 y521") " Checked1 vV_embed_chapters hwndhChkEmbedChapters",Embed Chapters
-    Gui,Add,Checkbox,% S_Opt("x571 y541") " vV_embed_thumbnail hwndhChkEmbedThumbnail",Embed Thumbnail
-    Gui,Add,Checkbox,% S_Opt("x571 y561") " Checked1 vV_extract_audio_only hwndhChkExtractAudioBox",Auto-Extract Audio (-x)
-    Gui,Add,Checkbox,% S_Opt("x655 y425") " vV_same_dl_path gToggleTempPath hwndhChkSameDlPath",Same as Download Path
-    Gui,Add,Checkbox,% S_Opt("x86 y499") " vV_same_video_url gToggleReferer hwndhChkSameVideoUrl",Same as Video URL
-    Gui,Add,Checkbox,% S_Opt("x30 y553") " Checked1 vV_auto_retry hwndhChkAutoRetry",Auto Retry
-    Gui,Add,Checkbox,% S_Opt("x127 y553") " Checked1 vV_no_playlist hwndhChkNoPlaylist",Single Video (No Playlist)
-    Gui,Add,Checkbox,% S_Opt("x317 y553") " vV_first_video_only hwndhChkFirstVideoOnly",First Video Only
-    Gui,Add,Checkbox,% S_Opt("x965 y553") " Checked1 vV_sequential hwndhChkSequential",Sequential (1 Window)
+    Gui,Add,Checkbox,% S_Opt("x1013 y386") " Checked1 vV_clear_affix hwndhChkClearAffix",Auto-Clear Both
+    Gui,Add,Checkbox,% S_Opt("x571 y511") " Checked1 vV_keep_timestamp hwndhChkKeepTimestamp",Keep Timestamp
+    Gui,Add,Checkbox,% S_Opt("x571 y531") " Checked1 vV_embed_chapters hwndhChkEmbedChapters",Embed Chapters
+    Gui,Add,Checkbox,% S_Opt("x571 y551") " vV_embed_thumbnail hwndhChkEmbedThumbnail",Embed Thumbnail
+    Gui,Add,Checkbox,% S_Opt("x571 y571") " Checked1 vV_extract_audio_only hwndhChkExtractAudioBox",Auto-Extract Audio (-x)
+    Gui,Add,Checkbox,% S_Opt("x656 y433") " vV_same_dl_path gToggleTempPath hwndhChkSameDlPath",Same as Download Path
+    Gui,Add,Checkbox,% S_Opt("x85 y509") " vV_same_video_url gToggleReferer hwndhChkSameVideoUrl",Same as Video URL
+    Gui,Add,Checkbox,% S_Opt("x30 y562") " Checked1 vV_auto_retry hwndhChkAutoRetry",Auto Retry
+    Gui,Add,Checkbox,% S_Opt("x127 y562") " Checked1 vV_no_playlist hwndhChkNoPlaylist",Single Video (No Playlist)
+    Gui,Add,Checkbox,% S_Opt("x317 y562") " vV_first_video_only hwndhChkFirstVideoOnly",First Video Only
+    Gui,Add,Checkbox,% S_Opt("x965 y562") " Checked1 vV_sequential hwndhChkSequential",Sequential (1 Window)
 
     Gui,Font,% S_Font("w600 s12.5"),
-    Gui,Add,Text,% S_Opt("x475 y349"),Filename && Directories
-    Gui,Add,Text,% S_Opt("x171 y473"),Network && Connection
-    Gui,Add,Text,% S_Opt("x571 y473"),Post-processing
-    Gui,Add,Text,% S_Opt("x778 y473"),aria2c Settings
-    Gui,Add,Text,% S_Opt("x958 y473"),Command Prompt
+    Gui,Add,Text,% S_Opt("x12 y344 w1136 Center BackgroundTrans"),Filename
+    Gui,Add,Text,% S_Opt("x12 y411 w1136 Center BackgroundTrans"),Directories
+    Gui,Add,Text,% S_Opt("x171 y484"),Network && Connection
+    Gui,Add,Text,% S_Opt("x571 y484"),Post-processing
+    Gui,Add,Text,% S_Opt("x778 y484"),aria2c Settings
+    Gui,Add,Text,% S_Opt("x958 y484"),Command Prompt
 
     Gui,Font,w600 s9 cE8F3FD,Segoe UI
     Gui,Add,Text,% S_Opt("x959 y0"),Tools && Paths
@@ -328,18 +350,18 @@ Gui, Add, Text, % S_Opt("x187 y23 w400 h22") " vV_PasteFeedback hwndhPasteFeedba
     Gui,Add,Text,% S_Opt("x158 y271"),A-Bitrate
     Gui,Add,Text,% S_Opt("x238 y271"),A-Ext
     Gui,Add,Text,% S_Opt("x318 y271"),A-Lang
-    Gui,Add,Text,% S_Opt("x32 y425"),Download Path
-    Gui,Add,Text,% S_Opt("x583 y425"),Temp Path
-    Gui,Add,Text,% S_Opt("x32 y373"),Filename Template
-    Gui,Add,Text,% S_Opt("x194 y373"),Title Limit
-    Gui,Add,Text,% S_Opt("x265 y373"),Prefix
-    Gui,Add,Text,% S_Opt("x640 y373"),Suffix
-    Gui,Add,Text,% S_Opt("x32 y499"),Referer
-    Gui,Add,Text,% S_Opt("x372 y499"),Cookies
-    Gui,Add,Text,% S_Opt("x463 y499"),Split (-N)
-    Gui,Add,Text,% S_Opt("x769 y499"),Mode
-    Gui,Add,Text,% S_Opt("x870 y499"),Split (-s)
-    Gui,Add,Text,% S_Opt("x967 y499"),Window Behavior
+    Gui,Add,Text,% S_Opt("x32 y433"),Download Path
+    Gui,Add,Text,% S_Opt("x583 y433"),Temp Path
+    Gui,Add,Text,% S_Opt("x32 y363"),Filename Template
+    Gui,Add,Text,% S_Opt("x194 y363"),Title Limit
+    Gui,Add,Text,% S_Opt("x265 y363"),Prefix
+    Gui,Add,Text,% S_Opt("x640 y363"),Suffix
+    Gui,Add,Text,% S_Opt("x32 y509"),Referer
+    Gui,Add,Text,% S_Opt("x372 y509"),Cookies
+    Gui,Add,Text,% S_Opt("x463 y509"),Split (-N)
+    Gui,Add,Text,% S_Opt("x769 y509"),Mode
+    Gui,Add,Text,% S_Opt("x870 y509"),Split (-s)
+    Gui,Add,Text,% S_Opt("x967 y509"),Window Behavior
 
 
     Gui,Font,% S_Font("w600 s10 cA5E7A5"),
@@ -391,10 +413,10 @@ Gui,Add,Edit,x12 y56 w1330 h164 -Wrap HScroll vV_Edit gCheckURLs
     AddCustomBtn("BtnToolPaths", "x1249 y20 w28 h28", "OnOpenToolPaths",  "@FOLDER", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
     AddCustomBtn("BtnViewMode",  "x1296 y20 w45 h28", "OnToggleViewMode", "@SWITCH", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
     AddCustomBtn("BtnCopyCMD",     "x542 y761 w271 h25", "OnCopyCMD",     "↓ Copy Current Settings to CMD", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1, "1", "w600 s11")
-    AddCustomBtn("BtnEditRules",   "x186 y501 w28 h28",  "OnEditRules",   "@GEAR",  "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
-    AddCustomBtn("BtnEditAria2",   "x980 y661 w28 h28",  "OnEditAria2",   "@GEAR",  "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
-    AddCustomBtn("BtnPastePrefix", "x705 y501 w28 h28",  "OnPastePrefix", "@PASTE", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
-    AddCustomBtn("BtnPasteSuffix", "x1156 y501 w28 h28", "OnPasteSuffix", "@PASTE", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
+    AddCustomBtn("BtnEditRules",   "x186 y490 w28 h28",  "OnEditRules",   "@GEAR",  "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
+    AddCustomBtn("BtnEditAria2",   "x980 y664 w28 h28",  "OnEditAria2",   "@GEAR",  "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
+    AddCustomBtn("BtnPastePrefix", "x705 y490 w28 h28",  "OnPastePrefix", "@PASTE", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
+    AddCustomBtn("BtnPasteSuffix", "x1156 y490 w28 h28", "OnPasteSuffix", "@PASTE", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
     AddCustomBtn("BtnClear",     "x35 y15 w70 h33",  "OnClear",         "Clear", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1, "1", "w600 s12")
     AddCustomBtn("BtnPaste",     "x112 y15 w66 h33", "OnPaste",         "Paste", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1, "1", "w600 s12")
     AddCustomBtn("BtnDownload",   "x1132 y287 w145 h46", "OnDownload",       "Download",    "EC8D1F", "FBFBFF", "ED9733", "FAFAFF", "D57F1C", "E4DCCC", "895212", "8F8F94", 1, 1, "1", "w600 s18")
@@ -402,8 +424,8 @@ Gui,Add,Edit,x12 y56 w1330 h164 -Wrap HScroll vV_Edit gCheckURLs
     AddCustomBtn("BtnAllFields",  "x991 y331 w115 h31",  "OnAllFields",      "All Fields",  "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1, "1", "w600 s12")
     AddCustomBtn("BtnPreview",    "x1132 y343 w145 h32", "OnPreview",        "Preview CMD", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1, "1", "w600 s12")
     AddCustomBtn("BtnEdit",       "x1249 y802 w30 h30",  "OnEdit",           "@EXPAND",     "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
-    AddCustomBtn("BtnDirSelect",    "x648 y564 w28 h28",  "DirSelect",    "@FOLDER", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
-    AddCustomBtn("BtnTmpDirSelect", "x1291 y564 w28 h28", "TmpDirSelect", "@FOLDER", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
+    AddCustomBtn("BtnDirSelect",    "x648 y575 w28 h28",  "DirSelect",    "@FOLDER", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
+    AddCustomBtn("BtnTmpDirSelect", "x1291 y575 w28 h28", "TmpDirSelect", "@FOLDER", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
     AddCustomBtn("BtnRun", "x1283 y798 w44 h37", "OnRun", "@PLAY", "77B877", "F6F8F8", "89BF89", "FAFBFF", "70A770", "E7E7EC", "565C6F", "969C9D", 1, 1)
 
 Gui, Font, w600 s11 c9BA5B0, Segoe UI
@@ -411,39 +433,41 @@ Gui, Add, Text, x214 y29 w600 h24 vV_UrlCount hwndhUrlCount gCustomBtn_DummyClic
 Gui, Add, Text, x214 y29 w500 h24 vV_PasteFeedback hwndhPasteFeedback BackgroundTrans Hidden,
     Gui,Font,s11 cE8F3FD w500,
     Gui,Add,DropDownList,x1131 y20 w82 vV_tool_version,yt-dlp`n`nFFmpeg`naria2c`nDeno`nGUI
-    Gui,Add,DropDownList,x40 y501 w144 vV_filename_template gCheck_filename_template,Title Only`n`nTitle + ID`nTitle + Tech/Spec`nCustom (By Site)`n
-    Gui,Add,ComboBox,x221 y501 w65 vV_title_limit,`n170`n`n
-    Gui,Add,ComboBox,x289 y501 w414 vV_prefix hwndhComboPrefix gOnClearableComboChange,
-    Gui,Add,ComboBox,x740 y501 w414 vV_suffix hwndhComboSuffix gOnClearableComboChange,
-    Gui,Add,ComboBox,x40 y564 w606 vV_dl_dir,%DefaultDlDir%`n`n
-    Gui,Add,ComboBox,x683 y564 w606 vV_tmp_dir,%DefaultDlDir%`n`n
-    Gui,Add,ComboBox,x40 y661 w407 vV_referer gOnClearableComboChange,
-    Gui,Add,DropDownList,x451 y661 w93 vV_cookies hwndhCookies,`n`nBrave`nChrome`nChromium`nEdge`nFirefox`nOpera`nSafari`nVivaldi`nWhale`ncookies.txt
-    Gui,Add,ComboBox,x547 y661 w58 vV_fragments,4`n`n
-    Gui,Add,DropDownList,x906 y661 w72 vV_aria2c gCheck_aria2c hwndhAria2Mode,Off`n`nAuto`nAlways`n
-    Gui,Add,ComboBox,x1015 y661 w54 vV_aria2c_split,4`n`n
-    Gui,Add,DropDownList,x1139 y661 w156 vV_window_behavior hwndhWindowBehavior,Auto Close`nKeep Open on Error`n`nAlways Keep Open`n
+    ; --- Filename & Directories & 下段コントロール（標準表示・Y座標 -3px 調整済み） ---
+    Gui,Add,DropDownList,x40 y490 w144 vV_filename_template gCheck_filename_template,Title Only`n`nTitle + ID`nTitle + Tech/Spec`nCustom (By Site)`n
+    Gui,Add,ComboBox,x221 y490 w65 vV_title_limit,`n170`n`n
+    Gui,Add,ComboBox,x289 y490 w414 vV_prefix hwndhComboPrefix gOnClearableComboChange,
+    Gui,Add,ComboBox,x740 y490 w414 vV_suffix hwndhComboSuffix gOnClearableComboChange,
+    Gui,Add,ComboBox,x40 y575 w606 vV_dl_dir,%DefaultDlDir%`n`n
+    Gui,Add,ComboBox,x683 y575 w606 vV_tmp_dir,%DefaultDlDir%`n`n
+    Gui,Add,ComboBox,x40 y664 w407 vV_referer gOnClearableComboChange,
+    Gui,Add,DropDownList,x451 y664 w93 vV_cookies hwndhCookies,`n`nBrave`nChrome`nChromium`nEdge`nFirefox`nOpera`nSafari`nVivaldi`nWhale`ncookies.txt
+    Gui,Add,ComboBox,x547 y664 w58 vV_fragments,4`n`n
+    Gui,Add,DropDownList,x906 y664 w72 vV_aria2c gCheck_aria2c hwndhAria2Mode,Off`n`nAuto`nAlways`n
+    Gui,Add,ComboBox,x1015 y664 w54 vV_aria2c_split,4`n`n
+    Gui,Add,DropDownList,x1139 y664 w156 vV_window_behavior hwndhWindowBehavior,Auto Close`nKeep Open on Error`n`nAlways Keep Open`n
     Gui,Add,ComboBox,x191 y803 w1055 vV_custom_cmd hwndhCombo2 gOnClearableComboChange,
 
     Gui,Font,w600 s10,
-    Gui,Add,Checkbox,x1195 y507 Checked1 vV_clear_affix hwndhChkClearAffix,Auto-Clear Both
-    Gui,Add,Checkbox,x670 y646 Checked1 vV_keep_timestamp hwndhChkKeepTimestamp,Keep Timestamp
-    Gui,Add,Checkbox,x670 y669 Checked1 vV_embed_chapters hwndhChkEmbedChapters,Embed Chapters
+    Gui,Add,Checkbox,x1195 y496 Checked1 vV_clear_affix hwndhChkClearAffix,Auto-Clear Both
+    Gui,Add,Checkbox,x670 y648 Checked1 vV_keep_timestamp hwndhChkKeepTimestamp,Keep Timestamp
+    Gui,Add,Checkbox,x670 y670 Checked1 vV_embed_chapters hwndhChkEmbedChapters,Embed Chapters
     Gui,Add,Checkbox,x670 y692 vV_embed_thumbnail hwndhChkEmbedThumbnail,Embed Thumbnail
-    Gui,Add,Checkbox,x670 y715 Checked1 vV_extract_audio_only hwndhChkExtractAudioBox,Auto-Extract Audio (-x)
-    Gui,Add,Checkbox,x758 y544 vV_same_dl_path gToggleTempPath hwndhChkSameDlPath,Same as Download Path
-    Gui,Add,Checkbox,x93 y641 vV_same_video_url gToggleReferer hwndhChkSameVideoUrl,Same as Video URL
-    Gui,Add,Checkbox,x42 y701 Checked1 vV_auto_retry hwndhChkAutoRetry,Auto Retry
-    Gui,Add,Checkbox,x150 y701 Checked1 vV_no_playlist hwndhChkNoPlaylist,Single Video (No Playlist)
-    Gui,Add,Checkbox,x357 y701 vV_first_video_only hwndhChkFirstVideoOnly,First Video Only
-    Gui,Add,Checkbox,x1139 y701 Checked1 vV_sequential hwndhChkSequential,Sequential (1 Window)
+    Gui,Add,Checkbox,x670 y714 Checked1 vV_extract_audio_only hwndhChkExtractAudioBox,Auto-Extract Audio (-x)
+    Gui,Add,Checkbox,x758 y555 vV_same_dl_path gToggleTempPath hwndhChkSameDlPath,Same as Download Path
+    Gui,Add,Checkbox,x94 y644 vV_same_video_url gToggleReferer hwndhChkSameVideoUrl,Same as Video URL
+    Gui,Add,Checkbox,x42 y704 Checked1 vV_auto_retry hwndhChkAutoRetry,Auto Retry
+    Gui,Add,Checkbox,x150 y704 Checked1 vV_no_playlist hwndhChkNoPlaylist,Single Video (No Playlist)
+    Gui,Add,Checkbox,x357 y704 vV_first_video_only hwndhChkFirstVideoOnly,First Video Only
+    Gui,Add,Checkbox,x1139 y704 Checked1 vV_sequential hwndhChkSequential,Sequential (1 Window)
 
     Gui,Font,w600 s15,
-    Gui,Add,Text,x564 y451,Filename && Directories
-    Gui,Add,Text,x228 y608,Network && Connection
-    Gui,Add,Text,x670 y608,Post-processing
-    Gui,Add,Text,x914 y608,aria2c Settings
-    Gui,Add,Text,x1130 y608,Command Prompt
+    Gui,Add,Text,x13 y445 w1328 Center BackgroundTrans,Filename
+    Gui,Add,Text,x13 y527 w1328 Center BackgroundTrans,Directories
+    Gui,Add,Text,x228 y614,Network && Connection
+    Gui,Add,Text,x670 y614,Post-processing
+    Gui,Add,Text,x914 y614,aria2c Settings
+    Gui,Add,Text,x1130 y614,Command Prompt
 
     Gui,Font,w600 s9 cE8F3FD,
     Gui,Add,Text,x1133 y3,Tools && Paths
@@ -460,18 +484,18 @@ Gui, Add, Text, x214 y29 w500 h24 vV_PasteFeedback hwndhPasteFeedback Background
     Gui,Add,Text,x181 y349,A-Bitrate
     Gui,Add,Text,x265 y349,A-Ext
     Gui,Add,Text,x349 y349,A-Lang
-    Gui,Add,Text,x42 y546,Download Path
-    Gui,Add,Text,x685 y546,Temp Path
-    Gui,Add,Text,x42 y483,Filename Template
-    Gui,Add,Text,x223 y483,Title Limit
-    Gui,Add,Text,x295 y483,Prefix
-    Gui,Add,Text,x746 y483,Suffix
-    Gui,Add,Text,x42 y643,Referer
-    Gui,Add,Text,x453 y643,Cookies
-    Gui,Add,Text,x550 y643,Split (-N)
-    Gui,Add,Text,x908 y643,Mode
-    Gui,Add,Text,x1017 y643,Split (-s)
-    Gui,Add,Text,x1141 y643,Window Behavior
+    Gui,Add,Text,x42 y557,Download Path
+    Gui,Add,Text,x685 y557,Temp Path
+    Gui,Add,Text,x42 y472,Filename Template
+    Gui,Add,Text,x223 y472,Title Limit
+    Gui,Add,Text,x295 y472,Prefix
+    Gui,Add,Text,x746 y472,Suffix
+    Gui,Add,Text,x42 y646,Referer
+    Gui,Add,Text,x453 y646,Cookies
+    Gui,Add,Text,x550 y646,Split (-N)
+    Gui,Add,Text,x908 y646,Mode
+    Gui,Add,Text,x1017 y646,Split (-s)
+    Gui,Add,Text,x1141 y646,Window Behavior
 
     Gui,Font,w600 s11 cA5E7A5,
     Gui,Add,Text,x23 y805,> yt-dlp [URLs above]
@@ -541,6 +565,7 @@ mainOpts := GetWindowShowOpts(posSectionKey, 0, mainH)
 mainOpts := RegExReplace(mainOpts, "\bw\d+\s*", "")
 mainOpts := RegExReplace(mainOpts, "\bh\d+", "h" mainH)
 Gui, 1:Show, %mainOpts%, GAWA Downloader
+ApplyWindowPos("1", posSectionKey, true) ; ★追加（位置のみ物理座標で復元）
 GuiControlGet, hMainEdit, 1:Hwnd, V_Edit
 HookUrlEditPaste(hMainEdit)
 RegisterUrlEditOleDrop(hMainEdit) ;ブラウザからのリンク/テキストD&Dを有効化
@@ -762,18 +787,23 @@ If (A_ThisMenuItem = "Auto-Normalize URLs") {
 Gosub, SaveSettings
 return
 
-; すでにテキストボックス内にあるURLを後から手動で正規化・重複除去したい場合用
+; すでにテキストボックス内にあるURLを後から手動で正規化・重複したい場合用
 OnNormalizeExisting:
     GuiControlGet, outV_Edit,, V_Edit
-    If (Trim(outV_Edit, " `t`r`n") = "")
+    If (Trim(outV_Edit, " `t`r`n") = "") {
+        SetPasteFeedback("(URL list is empty)", , true)
         return
-    fixed := Fu_ProcessURLs(outV_Edit, 1, 1)
-    if (outV_Edit == fixed)
+    }
+    normalizedCurrent := RegExReplace(outV_Edit, "\R", "`r`n")
+    fixed := Fu_ProcessURLs(normalizedCurrent, 1, 1)
+    if (normalizedCurrent == fixed) {
+        SetPasteFeedback("(No changes)")
         return
+    }
     GuiControlGet, hMainEdit, 1:Hwnd, V_Edit
     DllCall("SendMessage", "Ptr", hMainEdit, "UInt", 0x00B1, "Ptr", 0, "Ptr", -1) ; EM_SETSEL (全選択)
     DllCall("SendMessage", "Ptr", hMainEdit, "UInt", 0x00C2, "Ptr", 1, "Str", fixed) ; EM_REPLACESEL (Undo履歴保持)
-    Gosub, CheckUrls
+    SetPasteFeedback("(Normalized)")
 return
 
 OnClear:
@@ -876,7 +906,7 @@ If RegExMatch(rawInput, "^[\s　]*$") {
         TargetText := trimmedExisting . "`r`n" . pastedText
         msg := "(+" . addedCount . " added" . (dupSkipped > 0 ? ", " . dupSkipped . " duplicate" . (dupSkipped > 1 ? "s" : "") . " skipped" : "") . ")"
     } Else {
-        if (trimmedExisting == pastedText) {
+        if (outV_Edit == pastedText) {
             SetPasteFeedback("(No changes)")
             return
         }
@@ -1431,7 +1461,7 @@ Gui, Submit, NoHide
 If (V_tool_version = "GUI") {
 ;	FileGetTime, o, %A_ScriptFullPath%, M
 ;	FormatTime, o, %o%, yyyy-MM-dd HH:mm
-	ShowVersionWindow("gui_ver", "GAWA Downloader Version Information", A_ScriptDir . "\resources\Main.ico", "", "","v0.0.2")
+	ShowVersionWindow("gui_ver", "GAWA Downloader Version Information", A_ScriptDir . "\resources\Main.ico", "", "","v0.0.3")
 } else If (V_tool_version = "yt-dlp") {
 	exe := ResolveToolPath("yt-dlp.exe", Path_ytdlp)
 	if (exe = "") {
@@ -1571,29 +1601,68 @@ Loop, Files, %A_Temp%\gawa_*.bat
 }
  ExitApp
 
-
-
-
 ;;関数群ーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーーー;;
-Fu_extract_URL(){
+
+; ==============================================================================
+; URL抽出用の共通正規表現パターンを返すヘルパー関数
+; （IDN日本語ドメイン対応・日本語パス対応・全角句読点/括弧の巻き込み防止）
+; ==============================================================================
+Fu_GetUrlRegex() {
+    ; ドメイン部分: 英数字・ハイフン・非ASCII文字(日本語ドメイン等) + TLD、または localhost / IPv4
+    ; パス部分: 半角URL許可文字 ＋ 全角スペース・全角句読点・全角括弧などを除いた非ASCII文字を許可
+    nonAsciiPath := "\x{0080}-\x{2FFF}\x{3003}-\x{3007}\x{3012}-\x{3013}\x{3016}-\x{FF07}\x{FF0A}-\x{FF1B}\x{FF1F}-\x{FF3A}\x{FF3C}\x{FF3E}-\x{FF5A}\x{FF5C}\x{FF5E}-\x{FFFF}"
+    return "i)https?://(?:(?:[a-z0-9\x{0080}-\x{FFFF}-]+\.)+[a-z\x{0080}-\x{FFFF}]{2,}|localhost|\d{1,3}(?:\.\d{1,3}){3})(?::\d+)?(?:[/?#][a-zA-Z0-9\-._~:/?#\[\]@!$&'()*+,;=%" . nonAsciiPath . "]*)?"
+}
+
+; ==============================================================================
+; 抽出されたURLの末尾記号・括弧バランスを整える共通ヘルパー関数
+; ==============================================================================
+Fu_CleanMatchedUrl(url) {
+    ; 1. 末尾の句読点・引用符・全角/半角の閉じ括弧・セミコロン・カンマを除去
+    ;    ※ 半角丸括弧 ")" は次のステップでペア判定するためここでは除外
+    url := RegExReplace(url, "[""'\]\}>」』】〕〉》）＞、。,．;；！!？?]+$")
+
+    ; 2. 対になる半角丸括弧 () のバランス調整（Wikipedia等のURL内括弧を保護しつつ、外側の余分な閉じ括弧を除去）
+    loop {
+        if (SubStr(url, 0) = ")") {
+            StrReplace(url, "(", "(", openCnt)
+            StrReplace(url, ")", ")", closeCnt)
+            if (closeCnt > openCnt) {
+                url := SubStr(url, 1, StrLen(url) - 1)
+                continue
+            }
+        }
+        break
+    }
+
+    ; 3. 括弧を削ったあとに露出した末尾の引用符・句読点があれば再度除去
+    return RegExReplace(url, "[""'\]\}>」』】〕〉》）＞、。,．;；！!？?]+$")
+}
+
+; ==============================================================================
+; 編集欄から有効なURLのみを抽出する関数
+; ==============================================================================
+Fu_extract_URL() {
     GuiControlGet, outV_Edit,, V_Edit
     pos := 1
     result := ""
-    urlRegex := "i)https?://(?:(?:[a-z0-9-]+\.)+[a-z]{2,}|\d{1,3}(?:\.\d{1,3}){3})(?::\d+)?(?:/[^\s""'<>　]*)?"
+    urlRegex := Fu_GetUrlRegex()
     while (pos := RegExMatch(outV_Edit, urlRegex, m, pos)) {
-        cleanUrl := RegExReplace(m, "[\]\}>、。,．（）】』」]+$")
-        if (SubStr(cleanUrl, 0) = ")" && !InStr(cleanUrl, "("))
-            cleanUrl := RTrim(cleanUrl, ")")
+        cleanUrl := Fu_CleanMatchedUrl(m)
         result .= cleanUrl "`n"
         pos += StrLen(m)
     }
     return RTrim(result, "`r`n")
 }
 
+; ==============================================================================
+; 貼り付け・ドロップ時のURL抽出・補完・正規化・重複除去関数（修正版）
+; ==============================================================================
 Fu_ProcessURLs(inputText, doParse := 1, doDedupe := 1) {
     Result := ""
-    ; 有効なホスト名（ドメイン.TLD または IPv4）を持つURLのみにマッチする共通正規表現
-    validUrlRegex := "i)https?://(?:(?:[a-z0-9-]+\.)+[a-z]{2,}|\d{1,3}(?:\.\d{1,3}){3})(?::\d+)?(?:/[^\s""'<>　]*)?"
+    validUrlRegex := Fu_GetUrlRegex()
+    validUrlBody  := SubStr(validUrlRegex, 3) ; 先頭の "i)" を除いた本体
+    nonAsciiPath  := "\x{0080}-\x{2FFF}\x{3003}-\x{3007}\x{3012}-\x{3013}\x{3016}-\x{FF07}\x{FF0A}-\x{FF1B}\x{FF1F}-\x{FF3A}\x{FF3C}\x{FF3E}-\x{FF5A}\x{FF5C}\x{FF5E}-\x{FFFF}"
 
     Loop, Parse, inputText, `n, `r
     {
@@ -1602,41 +1671,47 @@ Fu_ProcessURLs(inputText, doParse := 1, doDedupe := 1) {
             continue
 
         if (doParse) {
-            ; 1. 欠落した h の補完（ttp:// -> http://）
-            Line := RegExReplace(Line, "i)(^|[\s""'<>（(【\[])(ttps?://)", "$1h$2")
+            ; 1. 欠落した h の補完（ttp:// -> http://, ttps:// -> https://）
+            Line := RegExReplace(Line, "i)(^|[\s""'<>「『（(【\[,;])(ttps?://)", "$1h$2")
 
-            FoundURL := false
+            ; 2. フルURLをすべて抽出（抽出済み部分は元の match 長でスペース置換）
             Pos := 1
-            match := ""
-            while (Pos := RegExMatch(Line, validUrlRegex, match, Pos + StrLen(match))) {
-                ; Markdownリンクや全角括弧・句読点などの末尾不要文字を除去
-                match := RegExReplace(match, "[\]\}>、。,．（）】』」]+$")
-                if (SubStr(match, 0) = ")" && !InStr(match, "("))
-                    match := RTrim(match, ")")
-
-                FoundURL := true
-                Result .= match . "`n"
+            while (Pos := RegExMatch(Line, validUrlRegex, match, Pos)) {
+                cleanMatch := Fu_CleanMatchedUrl(match)
+                Result .= cleanMatch . "`n"
+                mask := Format("{:" StrLen(match) "}", "")
+                Line := SubStr(Line, 1, Pos - 1) . mask . SubStr(Line, Pos + StrLen(match))
+                Pos += StrLen(match)
             }
 
-            ; 2. プロトコルなしドメイン・ID断片の補完
-            if (!FoundURL) {
-                if RegExMatch(Line, "i)^(?:www\.)?(?:[a-zA-Z0-9-]+\.)+(?:com|net|org|jp|tv|me|io|co|gg|be|ms|ly|twitch|nicovideo|youtube|x|twitter)/[^\s""'<>　]+$", m) {
-                    Result .= "https://" . m . "`n"
-                } else if RegExMatch(Line, "^(sm|nm|so)\d{1,10}$") {
-                    Result .= "https://www.nicovideo.jp/watch/" . Line . "`n"
-                } else {
-                    ;孤立した YouTube の断片（watch?v=... / v=...）を復元（1行内に複数あっても対応）
-                    ytPos := 1
-                    ytMatch := ""
-                    while (ytPos := RegExMatch(Line, "i)(?:^|[\s""'<>（(【\[,;])((?:watch\?)?v=[a-zA-Z0-9_-]{11}(?:&[^\s""'<>　\]\}>、。,．（）】』」]*)?)", ytMatch, ytPos + StrLen(ytMatch))) {
-                        frag := ytMatch1
-                        if (SubStr(frag, 0) = ")" && !InStr(frag, "("))
-                            frag := RTrim(frag, ")")
-                        if (SubStr(frag, 1, 2) = "v=")
-                            frag := "watch?" . frag
-                        Result .= "https://www.youtube.com/watch?v=" . frag . "`n"
-                    }
+            ; 3. 残った文字列からプロトコルなしドメインを抽出
+            ; ★修正：日本語文章+スラッシュの誤爆を防ぐため、プロトコルなし補完のドメイン部はASCII英数字・ハイフンに限定
+            domPos := 1
+            domRegex := "i)(?:^|[\s""'<>「『（(【\[,;])((?:(?:[a-z0-9-]+\.)+[a-z]{2,10}|localhost|\d{1,3}(?:\.\d{1,3}){3})(?::\d+)?/[a-zA-Z0-9\-._~:/?#\[\]@!$&'()*+,;=%" . nonAsciiPath . "]+)"
+            while (domPos := RegExMatch(Line, domRegex, m, domPos)) {
+                ; ファイル名・バージョン表記・拡張子ライクな文字列の誤爆を除外
+                if !RegExMatch(m1, "i)^(?:v?\d+(?:\.\d+)+|[^/]+\.(?:txt|url|lnk|csv|md|log|ini|conf|json|xml|yaml|yml|toml|bak\d*|tmp|zip|rar|7z|tar|gz|mp4|mkv|webm|avi|mov|mp3|m4a|flac|wav|ogg|jpg|jpeg|png|gif|webp|pdf|exe|dll|bat|ps1|ahk|py|js|jsp|asp|aspx|net|html|htm|php))(?:/|$)") {
+                    cleanDom := Fu_CleanMatchedUrl(m1)
+                    Result .= "https://" . cleanDom . "`n"
+                    mask := Format("{:" StrLen(m) "}", "")
+                    Line := SubStr(Line, 1, domPos - 1) . mask . SubStr(Line, domPos + StrLen(m))
                 }
+                domPos += StrLen(m)
+            }
+
+            ; 4. ニコニコ動画の単体ID（sm12345 / nm12345 / so12345）補完
+            if RegExMatch(Trim(Line), "i)^(?:sm|nm|so)\d{1,10}$", nicoMatch) {
+                StringLower, nicoId, nicoMatch
+                Result .= "https://www.nicovideo.jp/watch/" . nicoId . "`n"
+            }
+
+            ; 5. 孤立した YouTube の断片（watch?v=... / v=...）を復元
+            ytPos := 1
+            while (ytPos := RegExMatch(Line, "i)(?:^|[\s""'<>「『（(【\[,;])((?:watch\?)?v=[a-zA-Z0-9_-]{11}(?:[&#][a-zA-Z0-9\-._~:/?#\[\]@!$&'()*+,;=%]*)?)", ytMatch, ytPos)) {
+                frag := Fu_CleanMatchedUrl(ytMatch1)
+                if RegExMatch(frag, "i)^(?:watch\?)?v=([a-zA-Z0-9_-]{11})(.*)$", vm)
+                    Result .= "https://www.youtube.com/watch?v=" . vm1 . vm2 . "`n"
+                ytPos += StrLen(ytMatch)
             }
         } else {
             Result .= Line . "`n"
@@ -1652,38 +1727,86 @@ Fu_ProcessURLs(inputText, doParse := 1, doDedupe := 1) {
             continue
 
         if (doParse) {
-            ; Googleリダイレクト解除
-            if RegExMatch(CurrentLine, "^https?://[^/]*google\.[^/]+/.+?[?&](?:imgrefurl|url)=(https?[^&$]+)", m) {
-                CurrentLine := StrReplace(Fu_UriDecodeUTF8(m1), " ", "%20")
+            ; 1. Googleリダイレクト解除
+            ; ★修正：/imgres の場合は imgrefurl を最優先で抽出し、元URLの #フラグメント も保持する
+            Loop, 2 {
+                if RegExMatch(CurrentLine, "i)^https?://(?:[^/]+\.)?google\.[a-z.]+/(url|imgres)\b([^#]*)(#.*)?$", gMatch) {
+                    gPath  := gMatch1
+                    gQuery := gMatch2
+                    gFrag  := gMatch3
+                    extractedTarget := ""
+
+                    if (gPath = "imgres" && RegExMatch(gQuery, "i)[?&]imgrefurl=(https?(?:%3A|:)[^&$#]+)", pm))
+                        extractedTarget := pm1
+                    else if RegExMatch(gQuery, "i)[?&](?:url|q)=(https?(?:%3A|:)[^&$#]+)", pm)
+                        extractedTarget := pm1
+
+                    if (extractedTarget != "") {
+                        decoded := Fu_UriDecodeUTF8(extractedTarget, false)
+                        decoded := RegExReplace(decoded, "[\r\n]+", "")
+                        decoded := Fu_CleanMatchedUrl(StrReplace(decoded, " ", "%20"))
+                        ; デコード先にフラグメントが無く、元のリダイレクトURLにフラグメントがあれば引き継ぐ
+                        if (gFrag != "" && !InStr(decoded, "#"))
+                            decoded .= gFrag
+                        CurrentLine := decoded
+                        continue
+                    }
+                }
+                break
             }
 
-            ; YouTubeの正規化（list や t などの重要パラメータは維持し、si / pp は除去）
-            if RegExMatch(CurrentLine, "i)^https?://(?:www\.|m\.)?(?:youtu\.be/|youtube\.com/(?:embed/|shorts/|v/|live/|watch\?))([^\s&#?/]+)(.*)$", m) {
-                vid := ""
-                rest := ""
-                if InStr(CurrentLine, "watch?") {
-                    if RegExMatch(CurrentLine, "[?&]v=([a-zA-Z0-9_-]{11})", vm) {
-                        vid := vm1
-                        rest := RegExReplace(CurrentLine, "^https?://[^?]+\?", "")
-                        rest := RegExReplace(rest, "(^|&)(?:v|si|pp)=[^&]*", "")
-                        rest := LTrim(rest, "&")
-                    }
-                } else if RegExMatch(m1, "^([a-zA-Z0-9_-]{11})$") {
-                    vid := m1
-                    rest := LTrim(m2, "?&")
-                    rest := RegExReplace(rest, "(^|&)(?:si|pp)=[^&]*", "")
-                    rest := LTrim(rest, "&")
+            ; 2. YouTubeの正規化
+            ; ★修正：watch の直後を (?=[?#]) で厳密化し、youtu.be/ID/extra のような追加パスがある場合は誤改変しない
+            if RegExMatch(CurrentLine, "i)^https?://(?:www\.|m\.|music\.)?(youtu\.be/|youtube\.com/(?:(embed/|shorts/|v/|live/)|watch(?=[?#])))([^\s&#?/]+)(.*)$", m) {
+                fragPart := ""
+                workUrl  := CurrentLine
+                hashPos  := InStr(workUrl, "#")
+                if (hashPos > 0) {
+                    fragPart := SubStr(workUrl, hashPos)
+                    workUrl  := SubStr(workUrl, 1, hashPos - 1)
                 }
 
-                if (vid != "")
-                    CurrentLine := "https://www.youtube.com/watch?v=" . vid . (rest != "" ? "&" . rest : "")
+                vid      := ""
+                rest     := ""
+                basePath := "https://www.youtube.com/watch?v="
+
+                if RegExMatch(workUrl, "i)^https?://(?:www\.|m\.|music\.)?youtube\.com/watch\?") {
+                    if RegExMatch(workUrl, "[?&]v=([a-zA-Z0-9_-]{11})", vm) {
+                        vid  := vm1
+                        rest := RegExReplace(workUrl, "^https?://[^?]+\?", "")
+                        rest := StrReplace(rest, "?", "&")
+                        rest := RegExReplace(rest, "i)(^|&)(?:v|si|pp|feature)=[^&]*", "")
+                    }
+                } else if ((m1 = "youtu.be/" || m2 != "") && RegExMatch(m3, "^([a-zA-Z0-9_-]{11})$") && (m4 = "" || SubStr(m4, 1, 1) = "?" || SubStr(m4, 1, 1) = "#")) {
+                    vid := m3
+                    if (m2 = "shorts/" || m2 = "live/") {
+                        StringLower, subDir, m2
+                        basePath := "https://www.youtube.com/" . subDir
+                    }
+                    qPos := InStr(workUrl, "?")
+                    if (qPos > 0) {
+                        rest := SubStr(workUrl, qPos + 1)
+                        rest := StrReplace(rest, "?", "&")
+                        rest := RegExReplace(rest, "i)(^|&)(?:si|pp|feature)=[^&]*", "")
+                    }
+                }
+
+                rest := RegExReplace(rest, "&{2,}", "&")
+                rest := Trim(rest, "&")
+
+                if (vid != "") {
+                    if (basePath = "https://www.youtube.com/watch?v=")
+                        CurrentLine := basePath . vid . (rest != "" ? "&" . rest : "") . fragPart
+                    else
+                        CurrentLine := basePath . vid . (rest != "" ? "?" . rest : "") . fragPart
+                }
             }
-            ; X (Twitter) の正規化
+            ; 3. X (Twitter) の正規化
             else if RegExMatch(CurrentLine, "i)^https?://(?:www\.|mobile\.)?(?:x|twitter)\.com/([^/?#]+/status/\d+)", m) {
                 CurrentLine := "https://x.com/" . m1
             }
-            ; 最終チェックも有効なホスト形式であるかで判定
-            else if !RegExMatch(CurrentLine, "^" . SubStr(validUrlRegex, 3) . "$") {
+            ; 4. 最終チェック
+            else if !RegExMatch(CurrentLine, "i)^" . validUrlBody . "$") {
                 continue
             }
         }
@@ -1698,6 +1821,35 @@ Fu_ProcessURLs(inputText, doParse := 1, doDedupe := 1) {
         }
     }
     return RTrim(fix, "`r`n")
+}
+
+; ==============================================================================
+; UTF-8対応 URLデコード関数（デコード後に制御文字を除去する安全版）
+; ==============================================================================
+Fu_UriDecodeUTF8(str, plusAsSpace := false) {
+    if (plusAsSpace)
+        str := StrReplace(str, "+", " ")
+
+    out := ""
+    pos := 1
+    while (foundPos := RegExMatch(str, "(?:%[0-9A-Fa-f]{2})+", hexBlock, pos)) {
+        out .= SubStr(str, pos, foundPos - pos)
+
+        byteCount := StrLen(hexBlock) // 3
+        VarSetCapacity(buf, byteCount + 2, 0)
+        Loop, %byteCount% {
+            hex := SubStr(hexBlock, (A_Index - 1) * 3 + 2, 2)
+            NumPut("0x" . hex, buf, A_Index - 1, "UChar")
+        }
+        decodedChunk := StrGet(&buf, byteCount, "UTF-8")
+        ; ★修正：UTF-8文字列として復元した後に制御文字（改行・NUL・DEL等）を除去
+        decodedChunk := RegExReplace(decodedChunk, "[\x00-\x1F\x7F]+", "")
+        out .= decodedChunk
+
+        pos := foundPos + StrLen(hexBlock)
+    }
+    out .= SubStr(str, pos)
+    return out
 }
 
 Fu_choice_parameters(){
@@ -2240,40 +2392,6 @@ CheckCookiesOrConfirm() {
     return true
 }
 
-; URLデコード用関数
-Fu_UriDecode(str){
-	Loop{
-		If !RegExMatch(str,"i)%[0-9a-f]{2}",m)
-			break
-		StringReplace,str,str,%m%,% Chr("0x" . SubStr(m,2)),All
-	}
-	return str
-}
-
-; UTF-8対応 URLデコード関数
-Fu_UriDecodeUTF8(str) {
-    ; 1. %XX 形式のバイト列をメモリ上に復元して UTF-8 として読み取る
-    len := StrLen(str)
-    VarSetCapacity(buf, len + 1, 0)
-    pos := 1, idx := 0
-    while (pos <= len) {
-        ch := SubStr(str, pos, 1)
-        if (ch = "%" && RegExMatch(SubStr(str, pos + 1, 2), "i)^[0-9a-f]{2}$", hex)) {
-            NumPut("0x" . hex, buf, idx, "UChar")
-            idx++, pos += 3
-        } else if (ch = "+") {
-            NumPut(0x20, buf, idx, "UChar")
-            idx++, pos++
-        } else {
-            ; ASCII以外の文字が混在している場合も考慮してUTF-8バイト列として書き込む
-            bytes := StrPut(ch, &buf + idx, "UTF-8") - 1
-            idx += bytes, pos++
-        }
-    }
-    NumPut(0, buf, idx, "UChar")
-    return StrGet(&buf, idx, "UTF-8")
-}
-
 ; コンボボックスに高コントラストのキューバナーを設定する関数（普通のRGB指定: 0x747D92）
 SetComboCueBanner(hwnd, text, colorRGB := 0x9DA3AD) {
     ; ComboBoxの内部EditコントロールのHWNDを取得 (GW_CHILD = 5)
@@ -2752,19 +2870,31 @@ MoveCustomBtn(varName, newX, newY) {
 ; マウス移動時の処理（ホバー＆ドラッグ中押下判定）
 ; ==============================================================================
 WM_MOUSEMOVE(wParam, lParam, msg, hwnd) {
-    global CustomTooltips, ComboClearMap, ActiveClearHwnd, PendingTipHwnd, ActiveTipHwnd, SuppressTipHwnd, LastTipHideTick
+    global CustomTooltips, ComboClearMap, ActiveClearHwnd, ActiveBtnHwnd, HoverBtnHwnd, CustomButtons
+         , PendingTipHwnd, ActiveTipHwnd, SuppressTipHwnd, LastTipHideTick, LastMoveHwnd
     static TME_LEAVE := 0x2, HoverClearHwnd := 0, IsClearPressedVis := false
-         , ReshowWindowMs := 500 ; ツールチップが閉じてから500ms以内なら連続探索中とみなす
+         , ReshowWindowMs := 500
 
-    VarSetCapacity(TME, 16, 0)
-    NumPut(16, TME, 0, "UInt")
-    NumPut(TME_LEAVE, TME, 4, "UInt")
-    NumPut(hwnd, TME, 8, "Ptr")
-    DllCall("TrackMouseEvent", "Ptr", &TME)
+    ; ★最適化：ドラッグ中ではなく、かつ前回と同じコントロール上の移動なら即終了
+    if (!ActiveClearHwnd && !ActiveBtnHwnd && hwnd = LastMoveHwnd)
+        return
+    LastMoveHwnd := hwnd
+
+    ; TrackMouseEvent は登録対象（ツールチップ・クリアボタン・カスタムボタン）の時だけ呼ぶ
+    isTarget := CustomTooltips.HasKey(hwnd)
+             || (IsObject(ComboClearMap) && ComboClearMap.HasKey(hwnd))
+             || CustomButtons.HasKey(hwnd)
+    if (isTarget) {
+        VarSetCapacity(TME, 16, 0)
+        NumPut(16, TME, 0, "UInt")
+        NumPut(TME_LEAVE, TME, 4, "UInt")
+        NumPut(hwnd, TME, 8, "Ptr")
+        DllCall("TrackMouseEvent", "Ptr", &TME)
+    }
 
     ; ★汎用ツールチップの表示・ディレイ・ウォームアップ制御
     if (CustomTooltips.HasKey(hwnd)) {
-        if (SuppressTipHwnd != hwnd) { ; クリック直後はマウスが一度離れるまで再表示しない
+        if (SuppressTipHwnd != hwnd) {
             SuppressTipHwnd := 0
 
             if (ActiveTipHwnd != hwnd && PendingTipHwnd != hwnd) {
@@ -2798,9 +2928,7 @@ WM_MOUSEMOVE(wParam, lParam, msg, hwnd) {
         }
     }
 
-
-
-    ;クリアボタンをドラッグ中の視覚切り替え（領域内なら沈む・外に出たら戻る）
+    ; クリアボタンをドラッグ中の視覚切り替え
     if (ActiveClearHwnd) {
         MouseGetPos,,,, ctrlUnderMouse, 2
         shouldPress := (ctrlUnderMouse = ActiveClearHwnd)
@@ -2814,7 +2942,7 @@ WM_MOUSEMOVE(wParam, lParam, msg, hwnd) {
     }
     IsClearPressedVis := false
 
-    ;ComboBoxクリアボタン（×）の通常ホバー判定
+    ; ComboBoxクリアボタン（×）の通常ホバー判定
     newClearHover := (IsObject(ComboClearMap) && ComboClearMap.HasKey(hwnd)) ? hwnd : 0
     if (newClearHover != HoverClearHwnd) {
         if (HoverClearHwnd && ComboClearMap.HasKey(HoverClearHwnd)) {
@@ -2828,8 +2956,7 @@ WM_MOUSEMOVE(wParam, lParam, msg, hwnd) {
         HoverClearHwnd := newClearHover
     }
 
-    ; （以下、既存のカスタムボタン用ホバー処理はそのまま）
-    ; カスタムボタンをドラッグ中の視覚切り替え（領域内なら沈む・外に出たら戻る）
+    ; カスタムボタンをドラッグ中の視覚切り替え
     if (ActiveBtnHwnd) {
         btn := CustomButtons[ActiveBtnHwnd]
         if (IsObject(btn) && btn.Enabled) {
@@ -2861,12 +2988,13 @@ WM_MOUSEMOVE(wParam, lParam, msg, hwnd) {
     }
 }
 
-
 ; ==============================================================================
 ; マウス離脱時の処理（ホバー解除）
 ; ==============================================================================
 WM_MOUSELEAVE(wParam, lParam, msg, hwnd) {
-    global CustomTooltips, ComboClearMap, PendingTipHwnd, ActiveTipHwnd, SuppressTipHwnd, LastTipHideTick
+    global CustomTooltips, ComboClearMap, PendingTipHwnd, ActiveTipHwnd, SuppressTipHwnd, LastTipHideTick, LastMoveHwnd
+    if (LastMoveHwnd = hwnd)
+        LastMoveHwnd := 0 ;再入場時に WM_MOUSEMOVE がスキップされないようリセット
 
     ; ★汎用ツールチップの非表示・タイマーキャンセル
     if (CustomTooltips.HasKey(hwnd)) {
@@ -3078,7 +3206,7 @@ ShowVersionWindow(guiName, winTitle, iconPath, exePath := "", args := "", preset
 
 	showOpts := GetWindowShowOpts(guiName, 930, 525)
 	Gui, %guiName%:Show, %showOpts%
-	PostMessage, 0x00B1, 0, 0,, ahk_id %H_sub_gui%
+	ApplyWindowPos(guiName, guiName) ; ★追加
 	return
 
 VersionWinGuiSize:
@@ -3147,7 +3275,7 @@ ShowParamEditWindow(currentParams) {
 
 	showOpts := GetWindowShowOpts("ParamEdit", 830, 475)
 	Gui, ParamEdit:Show, %showOpts%
-	PostMessage, 0x00B1, 0, 0,, ahk_id %H_sub_gui%
+	ApplyWindowPos("ParamEdit", "ParamEdit") ; ★追加
 	return
 
 ; ウィンドウサイズ変更時の自動レイアウト調整
@@ -3282,7 +3410,7 @@ ShowCmdPreviewWindow(cmdText) {
 
 	showOpts := GetWindowShowOpts("CmdPreview", 930, 525)
 	Gui, CmdPreview:Show, %showOpts%
-	PostMessage, 0x00B1, 0, 0,, ahk_id %H_sub_gui%
+	ApplyWindowPos("CmdPreview", "CmdPreview") ; ★追加
 	return
 
 CmdPreviewGuiSize:
@@ -3533,23 +3661,27 @@ return
 ; ==============================================================================
 ; URL入力欄（Edit）の右クリック「貼り付け」を共通貼り付け処理に統合するフック
 ; ==============================================================================
+global pUrlEditPasteCb := 0
+
 HookUrlEditPaste(hEdit) {
-    static cb := 0
+    global pUrlEditPasteCb
     if (!hEdit)
         return
-    if (!cb)
-        cb := RegisterCallback("UrlEditPasteProc", "Fast")
-    DllCall("comctl32\SetWindowSubclass", "Ptr", hEdit, "Ptr", cb, "Ptr", hEdit, "Ptr", 0)
+    if (!pUrlEditPasteCb)
+        pUrlEditPasteCb := RegisterCallback("UrlEditPasteProc", "Fast")
+    DllCall("comctl32\SetWindowSubclass", "Ptr", hEdit, "Ptr", pUrlEditPasteCb, "Ptr", hEdit, "Ptr", 0)
 }
 
 UrlEditPasteProc(hWnd, uMsg, wParam, lParam, uIdSubclass, dwRefData) {
+    global pUrlEditPasteCb
     static WM_PASTE := 0x0302, WM_NCDESTROY := 0x0082
     if (uMsg = WM_PASTE) {
         ; OS標準の貼り付けをキャンセルし、Ctrl+Vと全く同じ統合処理を実行
         SetTimer, OnCtrlVUnifiedPaste, -1
         return 0
     } else if (uMsg = WM_NCDESTROY) {
-        DllCall("comctl32\RemoveWindowSubclass", "Ptr", hWnd, "Ptr", RegisterCallback("UrlEditPasteProc", "Fast"), "Ptr", uIdSubclass)
+        ; ★登録時と同じポインタを渡して確実に解除する
+        DllCall("comctl32\RemoveWindowSubclass", "Ptr", hWnd, "Ptr", pUrlEditPasteCb, "Ptr", uIdSubclass)
     }
     return DllCall("comctl32\DefSubclassProc", "Ptr", hWnd, "UInt", uMsg, "Ptr", wParam, "Ptr", lParam, "Ptr")
 }
@@ -4217,7 +4349,7 @@ ShowSiteRulesWindow() {
 
     showOpts := GetWindowShowOpts("SiteRules", 850, 458)
     Gui, SiteRules:Show, %showOpts%
-    Gosub, OnRuleTestUpdate
+    ApplyWindowPos("SiteRules", "SiteRules") ; ★追加
     return
 
 ; リアルタイムテスト更新サブルーチン
@@ -4682,8 +4814,10 @@ ShowAria2ExcludeWindow() {
 
     showOpts := GetWindowShowOpts("Aria2Ex", 570, 430)
     Gui, Aria2Ex:Show, %showOpts%
-    Gosub, OnAria2TestUpdate
+    ApplyWindowPos("Aria2Ex", "Aria2Ex")
+    Gosub, OnAria2TestUpdate  ; ← 元のコードにあった初回テスト更新も戻すと親切です
     return
+
 
 ; リアルタイム除外判定テスト更新
 OnAria2TestUpdate:
@@ -5178,9 +5312,9 @@ ShowSortOrderWindow() {
     ; 最初のフレームでの描画残像を防ぐため、非表示状態でレイアウト確定させてから表示する
     showOpts := GetWindowShowOpts("SortOrder", 520, 604)
     Gui, SortOrder:Show, %showOpts% Hide
+    ApplyWindowPos("SortOrder", "SortOrder") ; ★追加（Showの前に適用すると描画チラつきゼロ）
     Gui, SortOrder:Show
     return
-
 SortOrderGuiSize:
     If (A_EventInfo = 1)
         return
@@ -5972,6 +6106,7 @@ ShowManageTextPresetsWindow(targetType, ctrlVar) {
 
     showOpts := GetWindowShowOpts("ManageTxtPresets_" targetType, 610, 364)
     Gui, ManageTxtPresets:Show, %showOpts%
+    ApplyWindowPos("ManageTxtPresets", "ManageTxtPresets_" targetType)
     return
 
 ManageTxtPresetsGuiSize:
@@ -6591,13 +6726,19 @@ CreateTempBatPath() {
 ; ==============================================================================
 ; ダークテーマ対応・高コントラスト Edit用カスタムキューバナー（RGB指定対応版）
 ; ==============================================================================
-SetEditCueBanner(hwnd, text, colorRGB := 0x8D96AC) { ; デフォルト色: #8D96AC (視認性の高い明るいグレー)
-    static CueMap := {}, cb := 0
-    if (!cb)
-        cb := RegisterCallback("EditCueBannerProc", "Fast")
+global pEditCueBannerCb := 0
+
+SetEditCueBanner(hwnd, text, colorRGB := 0x8D96AC) { ; デフォルト色: #8D96AC
+    global pEditCueBannerCb
+    static CueMap := {}
+    if (!hwnd) ; ダミー呼び出し（CueMap取得用）のときはここで返す
+        return CueMap
+
+    if (!pEditCueBannerCb)
+        pEditCueBannerCb := RegisterCallback("EditCueBannerProc", "Fast")
 
     if (!CueMap.HasKey(hwnd)) {
-        DllCall("comctl32\SetWindowSubclass", "Ptr", hwnd, "Ptr", cb, "Ptr", hwnd, "Ptr", 0)
+        DllCall("comctl32\SetWindowSubclass", "Ptr", hwnd, "Ptr", pEditCueBannerCb, "Ptr", hwnd, "Ptr", 0)
     }
     ; RGB (0xRRGGBB) を Windows API用の BGR (0xBBGGRR) に自動変換して保存
     colorBGR := ((colorRGB & 0xFF) << 16) | (colorRGB & 0xFF00) | ((colorRGB >> 16) & 0xFF)
@@ -6606,8 +6747,8 @@ SetEditCueBanner(hwnd, text, colorRGB := 0x8D96AC) { ; デフォルト色: #8D96
     return CueMap
 }
 
-
 EditCueBannerProc(hWnd, uMsg, wParam, lParam, uIdSubclass, dwRefData) {
+    global pEditCueBannerCb
     static WM_PAINT := 0x000F, WM_SETFOCUS := 0x0007, WM_KILLFOCUS := 0x0008, WM_NCDESTROY := 0x0082
     CueMap := SetEditCueBanner(0, "")
 
@@ -6621,13 +6762,12 @@ EditCueBannerProc(hWnd, uMsg, wParam, lParam, uIdSubclass, dwRefData) {
             hdc := DllCall("GetDC", "Ptr", hWnd, "Ptr")
             VarSetCapacity(rc, 16, 0)
             DllCall("GetClientRect", "Ptr", hWnd, "Ptr", &rc)
-            NumPut(NumGet(rc, 0, "Int") + 6, rc, 0, "Int") ; 左パディング調整
-            NumPut(NumGet(rc, 4, "Int") - 2, rc, 4, "Int") ;縦位置を2px上へ微調整（-1 〜 -3 で調整可能）
+            NumPut(NumGet(rc, 0, "Int") + 6, rc, 0, "Int")
+            NumPut(NumGet(rc, 4, "Int") - 2, rc, 4, "Int")
             hFont := DllCall("SendMessage", "Ptr", hWnd, "UInt", 0x0031, "Ptr", 0, "Ptr", 0, "Ptr") ; WM_GETFONT
             hOldFont := DllCall("SelectObject", "Ptr", hdc, "Ptr", hFont, "Ptr")
             DllCall("SetBkMode", "Ptr", hdc, "Int", 1) ; TRANSPARENT
             DllCall("SetTextColor", "Ptr", hdc, "UInt", info.color)
-            ; DT_LEFT(0) | DT_VCENTER(4) | DT_SINGLELINE(32) | DT_END_ELLIPSIS(0x8000)
             DllCall("DrawTextW", "Ptr", hdc, "WStr", info.text, "Int", -1, "Ptr", &rc, "UInt", 0x8024)
             DllCall("SelectObject", "Ptr", hdc, "Ptr", hOldFont)
             DllCall("ReleaseDC", "Ptr", hWnd, "Ptr", hdc)
@@ -6635,11 +6775,11 @@ EditCueBannerProc(hWnd, uMsg, wParam, lParam, uIdSubclass, dwRefData) {
         return res
     } else if (uMsg = WM_NCDESTROY) {
         CueMap.Delete(hWnd)
-        DllCall("comctl32\RemoveWindowSubclass", "Ptr", hWnd, "Ptr", RegisterCallback("EditCueBannerProc", "Fast"), "Ptr", uIdSubclass)
+        ; ★登録時と同じポインタを渡して確実に解除する
+        DllCall("comctl32\RemoveWindowSubclass", "Ptr", hWnd, "Ptr", pEditCueBannerCb, "Ptr", uIdSubclass)
     }
     return DllCall("comctl32\DefSubclassProc", "Ptr", hWnd, "UInt", uMsg, "Ptr", wParam, "Ptr", lParam, "Ptr")
 }
-
 
 ; ==============================================================================
 ; ツール実行パス解決関数（手動指定 → 同階層/bin/tools → 環境変数PATH）
@@ -6936,6 +7076,9 @@ WM_COMMAND_Numeric(wParam, lParam, msg, hwnd) {
 ; ==============================================================================
 ; ウィンドウ位置・サイズの保存関数（高DPIスケーリング対応版）
 ; ==============================================================================
+; ==============================================================================
+; ウィンドウ位置・サイズの保存関数（物理ピクセル・マルチモニター完全対応版）
+; ==============================================================================
 SaveWindowPos(guiName, sectionKey) {
     global IniFile
     Gui, %guiName%:+LastFoundExist
@@ -6947,26 +7090,101 @@ SaveWindowPos(guiName, sectionKey) {
     if (DllCall("IsIconic", "Ptr", hwnd) || DllCall("IsZoomed", "Ptr", hwnd))
         return
 
-    ; 対象ウィンドウのDPIを取得（Windows 10以降はGetDpiForWindow、未対応環境はA_ScreenDPI）
-    winDpi := DllCall("User32\GetDpiForWindow", "Ptr", hwnd, "UInt")
-    if (!winDpi)
-        winDpi := A_ScreenDPI
-    dpiScale := winDpi / 96.0
-
-    ; クライアント領域の画面座標(X, Y)とサイズ(W, H)を取得（物理ピクセル）
+    ; ウィンドウ全体の物理ピクセル矩形（枠・タイトルバー含む）をそのまま取得
     VarSetCapacity(rc, 16, 0)
-    DllCall("GetClientRect", "Ptr", hwnd, "Ptr", &rc)
-    w := Round(NumGet(rc, 8, "Int") / dpiScale)
-    h := Round(NumGet(rc, 12, "Int") / dpiScale)
+    if !DllCall("GetWindowRect", "Ptr", hwnd, "Ptr", &rc)
+        return
 
-    VarSetCapacity(pt, 8, 0)
-    DllCall("ClientToScreen", "Ptr", hwnd, "Ptr", &pt)
-    x := NumGet(pt, 0, "Int")
-    y := NumGet(pt, 4, "Int")
+    x := NumGet(rc, 0, "Int")
+    y := NumGet(rc, 4, "Int")
+    w := NumGet(rc, 8, "Int") - x
+    h := NumGet(rc, 12, "Int") - y
 
-    if (w > 0 && h > 0) {
-        IniWrite, %x%|%y%|%w%|%h%, %IniFile%, WindowPos, %sectionKey%
+    ; "PHYS" プレフィックスを付けて、旧バージョンの論理サイズデータと区別する
+    if (w > 100 && h > 100) {
+        IniWrite, PHYS|%x%|%y%|%w%|%h%, %IniFile%, WindowPos, %sectionKey%
     }
+}
+
+; ==============================================================================
+; ウィンドウ位置・サイズの復元用Showオプション生成関数
+; ==============================================================================
+GetWindowShowOpts(sectionKey, defaultW, defaultH) {
+    global IniFile
+    IniRead, posStr, %IniFile%, WindowPos, %sectionKey%, ERROR
+    if (posStr = "ERROR" || posStr = "")
+        return (defaultW > 0 ? "w" defaultW " " : "") . "h" defaultH
+
+    parts := StrSplit(posStr, "|")
+    ; 新形式 (PHYS|x|y|w|h) の場合は、まずデフォルトサイズで構築して ApplyWindowPos で物理配置する
+    if (parts[1] = "PHYS")
+        return (defaultW > 0 ? "w" defaultW " " : "") . "h" defaultH
+
+    ; 旧形式 (x|y|w|h) からの移行互換用
+    if (parts.Length() < 4)
+        return (defaultW > 0 ? "w" defaultW " " : "") . "h" defaultH
+
+    x := parts[1], y := parts[2], w := parts[3], h := parts[4]
+    SysGet, vLeft, 76
+    SysGet, vTop, 77
+    SysGet, vWidth, 78
+    SysGet, vHeight, 79
+
+    if (x < vLeft - 50 || x > vLeft + vWidth - 50 || y < vTop || y > vTop + vHeight - 50)
+        return "w" w " h" h
+
+    return "x" x " y" y " w" w " h" h
+}
+
+; ==============================================================================
+; 保存された物理ピクセル座標・サイズを SetWindowPos で正確に適用する関数
+; （サブモニターへの移動時にDPIが変わっても2回適用でサイズズレを防止）
+; ==============================================================================
+ApplyWindowPos(guiName, sectionKey, lockSize := false) {
+    global IniFile
+    IniRead, posStr, %IniFile%, WindowPos, %sectionKey%, ERROR
+    parts := StrSplit(posStr, "|")
+    if (parts[1] != "PHYS" || parts.Length() < 5)
+        return
+
+    x := parts[2] + 0
+    y := parts[3] + 0
+    w := parts[4] + 0
+    h := parts[5] + 0
+
+    Gui, %guiName%:+LastFoundExist
+    hwnd := WinExist()
+    if (!hwnd)
+        return
+
+    ; 1. 保存された矩形が現在のいずれかのモニターと交差しているかチェック（MONITOR_DEFAULTTONULL = 0）
+    VarSetCapacity(rc, 16, 0)
+    NumPut(x,     rc, 0,  "Int")
+    NumPut(y,     rc, 4,  "Int")
+    NumPut(x + w, rc, 8,  "Int")
+    NumPut(y + h, rc, 12, "Int")
+    hMon := DllCall("MonitorFromRect", "Ptr", &rc, "UInt", 0, "Ptr")
+    if (!hMon) {
+        ; 外部モニターを外した等で画面外になっている場合：最寄りモニターの作業領域内に収める
+        hMon := DllCall("MonitorFromRect", "Ptr", &rc, "UInt", 2, "Ptr") ; MONITOR_DEFAULTTONEAREST = 2
+        VarSetCapacity(mi, 40, 0), NumPut(40, mi, 0, "UInt")
+        if (DllCall("GetMonitorInfoW", "Ptr", hMon, "Ptr", &mi)) {
+            workL := NumGet(mi, 20, "Int"), workT := NumGet(mi, 24, "Int")
+            workR := NumGet(mi, 28, "Int"), workB := NumGet(mi, 32, "Int")
+            if (w > workR - workL)
+                w := workR - workL
+            if (h > workB - workT)
+                h := workB - workT
+            x := workL + ((workR - workL - w) // 2)
+            y := workT + ((workB - workT - h) // 2)
+        }
+    }
+
+    ; SWP_NOZORDER(0x0004) | SWP_NOACTIVATE(0x0010) | (lockSize ? SWP_NOSIZE(0x0001) : 0)
+    flags := 0x0014 | (lockSize ? 0x0001 : 0)
+    ; モニター跨ぎでDPIが変化するとWindowsが自動リサイズをかけるため、2回呼んで確定させる
+    DllCall("SetWindowPos", "Ptr", hwnd, "Ptr", 0, "Int", x, "Int", y, "Int", w, "Int", h, "UInt", flags)
+    DllCall("SetWindowPos", "Ptr", hwnd, "Ptr", 0, "Int", x, "Int", y, "Int", w, "Int", h, "UInt", flags)
 }
 
 GetStandardFieldsConfig() {
@@ -7117,7 +7335,7 @@ ShowFieldsConfigEditor(mode) {
 
     showOpts := GetWindowShowOpts("FieldsEdit", 880, 535)
     Gui, FieldsEdit:Show, %showOpts%
-    PostMessage, 0x00B1, 0, 0,, ahk_id %H_sub_gui%
+    ApplyWindowPos("FieldsEdit", "FieldsEdit") ; ★追加
     return
 
 FieldsEditGuiSize:
@@ -7274,48 +7492,25 @@ BuildUrlMatchTooltip(tip) {
 }
 
 ; ==============================================================================
-; ウィンドウ位置・サイズの復元用Showオプション生成関数
-; ==============================================================================
-GetWindowShowOpts(sectionKey, defaultW, defaultH) {
-    global IniFile
-    IniRead, posStr, %IniFile%, WindowPos, %sectionKey%, ERROR
-    if (posStr = "ERROR" || posStr = "")
-        return "w" defaultW " h" defaultH
-
-    parts := StrSplit(posStr, "|")
-    if (parts.Length() < 4)
-        return "w" defaultW " h" defaultH
-
-    x := parts[1], y := parts[2], w := parts[3], h := parts[4]
-
-    ; 仮想スクリーン（マルチモニター含む）の範囲内に収まっているか安全確認
-    SysGet, vLeft, 76
-    SysGet, vTop, 77
-    SysGet, vWidth, 78
-    SysGet, vHeight, 79
-
-    if (x < vLeft - 50 || x > vLeft + vWidth - 50 || y < vTop || y > vTop + vHeight - 50)
-        return "w" w " h" h ; 画面外になっていたらサイズだけ復元して中央表示
-
-    return "x" x " y" y " w" w " h" h
-}
-
-; ==============================================================================
 ; Static(Text)コントロールのダブルクリック自動コピーを完全に無効化する関数
 ; ==============================================================================
+global pStaticNoDblClkCb := 0
+
 BlockDblClkCopy(hwnd) {
-    static cb := 0
-    if (!cb)
-        cb := RegisterCallback("StaticNoDblClkProc", "Fast")
-    DllCall("comctl32\SetWindowSubclass", "Ptr", hwnd, "Ptr", cb, "Ptr", hwnd, "Ptr", 0)
+    global pStaticNoDblClkCb
+    if (!pStaticNoDblClkCb)
+        pStaticNoDblClkCb := RegisterCallback("StaticNoDblClkProc", "Fast")
+    DllCall("comctl32\SetWindowSubclass", "Ptr", hwnd, "Ptr", pStaticNoDblClkCb, "Ptr", hwnd, "Ptr", 0)
 }
 
 StaticNoDblClkProc(hWnd, uMsg, wParam, lParam, uIdSubclass, dwRefData) {
+    global pStaticNoDblClkCb
     ; WM_LBUTTONDBLCLK (0x0203) が来たら、通常の左クリック(WM_LBUTTONDOWN: 0x0201)に変換してOS標準のコピー処理を阻止
     if (uMsg = 0x0203) {
         uMsg := 0x0201
     } else if (uMsg = 0x0082) { ; WM_NCDESTROY（破棄時にサブクラス解除）
-        DllCall("comctl32\RemoveWindowSubclass", "Ptr", hWnd, "Ptr", RegisterCallback("StaticNoDblClkProc", "Fast"), "Ptr", uIdSubclass)
+        ; ★登録時と同じポインタを渡して確実に解除する
+        DllCall("comctl32\RemoveWindowSubclass", "Ptr", hWnd, "Ptr", pStaticNoDblClkCb, "Ptr", uIdSubclass)
     }
     return DllCall("comctl32\DefSubclassProc", "Ptr", hWnd, "UInt", uMsg, "Ptr", wParam, "Ptr", lParam, "Ptr")
 }

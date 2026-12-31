@@ -29,6 +29,8 @@ global PendingTipHwnd := 0, ActiveTipHwnd := 0, SuppressTipHwnd := 0, LastTipHid
 global DataDir := GetWritableDataDir()
 global DefaultDlDir := GetWindowsDownloadsDir() "\GAWA Downloader"
 global IniFile := DataDir "\settings.ini"
+global HistoryFile := DataDir "\history.tsv"
+global MaxHistoryItems := 500
 if !FileExist(IniFile)
 	FileAppend, `r`n, %IniFile%, UTF-16
 global ViewMode := "Standard" ;"Standard"（標準） または "Mini"（ミニ表示）
@@ -51,7 +53,7 @@ global SaveControls := [ "V_res", "V_fps", "V_hdr", "V_size"
                        , "V_aria2c", "V_aria2c_split"
                        , "V_window_behavior", "V_sequential"
                        , "V_tool_version", "V_custom_cmd"
-                       , "Opt_ParseURL", "Opt_Deduplicate", "Opt_Append", "Path_ytdlp", "Path_ffmpeg", "Path_aria2c", "Path_deno", "Disable_deno", "ViewMode" ]
+                       , "Opt_ParseURL", "Opt_Deduplicate", "Opt_Append", "Path_ytdlp", "Path_ffmpeg", "Path_aria2c", "Path_deno", "Disable_deno", "ViewMode", "MaxHistoryItems" ]
 
 ; プルダウンの「履歴リスト自体」も保存したいComboBox一覧
 global HistoryCombos := [ "V_dl_dir", "V_tmp_dir", "V_prefix", "V_suffix", "V_custom_cmd", "V_format", "V_extra_options", "V_fragments", "V_aria2c_split", "V_referer", "V_title_limit" ]
@@ -178,7 +180,6 @@ Gosub, LoadTextPresetsFromIni ;
 Gosub, BuildMainGui
 return
 
-
 ; ==============================================================================
 ; メインGUI構築・再構築サブルーチン（標準表示 / ミニ表示 共通）
 ; ==============================================================================
@@ -187,7 +188,7 @@ SetTimer, OnShowDelayedTooltip, Off
 PendingTipHwnd := 0
 ActiveTipHwnd := 0
 SuppressTipHwnd := 0
-hUrlCount := 0 ; 
+hUrlCount := 0
 
 ; 再構築時のリソースクリーンアップ
 if (IsObject(ComboClearMap)) {
@@ -255,7 +256,7 @@ Gui,Add,Edit,% S_Opt("x12 y46 w1136 h111") " -Wrap HScroll vV_Edit gCheckURLs"
     Gui,Add,DropDownList,% S_Opt("x76 y287 w76") " vV_acodec",`n`nFLAC`nALAC`nWAV`nOpus`nAAC`nVorbis`nAC3`nEAC3`nDTS`nMP3
     Gui,Add,DropDownList,% S_Opt("x156 y287 w76") " vV_abr",`n`nMax`n~320k`n~256k`n~192k`n~160k`n~128k`n~96k`n~64k`n~48k`n~32k`nMin
     Gui,Add,DropDownList,% S_Opt("x236 y287 w76") " vV_aext",`n`nM4A`nWebM`nOpus`nFLAC`nWAV`nOGG`nMP3`nAAC
-    Gui,Add,DropDownList,% S_Opt("x316 y287 w76") " vV_alang",`n`nOrig`nJa`nEn`nAr`nCs`nDa`nDe`nEl`nEs`nFi`nFr`nHe`nHi`nHu`nId`nIt`nKo`nMs`nNl`nNo`nPl`nPt`nPt-BR`nRo`nRu`nSv`nTh`nTl`nTr`nUk`nVi`nZh`nZh-Hans`nZh-Hant`nNo Orig
+    Gui,Add,DropDownList,% S_Opt("x316 y287 w76") " vV_alang",`n`nOrig`nAr`nCs`nDa`nDe`nEl`nEn`nEs`nFi`nFr`nHe`nHi`nHu`nId`nIt`nJa`nKo`nMs`nNl`nNo`nPl`nPt`nPt-BR`nRo`nRu`nSv`nTh`nTl`nTr`nUk`nVi`nZh`nZh-Hans`nZh-Hant`nNo Orig
     Gui,Add,ComboBox,% S_Opt("x427 y201 w372") " vV_format gOnClearableComboChange hwndhComboFormat",
     Gui,Add,ComboBox,% S_Opt("x427 y279 w372") " vV_extra_options gOnClearableComboChange hwndhExtraOptions",
 
@@ -275,9 +276,9 @@ Gui,Add,Edit,% S_Opt("x12 y46 w1136 h111") " -Wrap HScroll vV_Edit gCheckURLs"
     AddCustomBtn("BtnExtraPresets",  S_Opt("x629 y249 w15 h15"), "OnOpenExtraPresetsMenu",  "▼", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1, "1", S_Font("w600 s6"), "Segoe UI Symbol")
     AddCustomBtn("BtnPasteDrop",     S_Opt("x156 y10 w22 h30"),  "OnPasteDropdown",         "▼", "747D92", "FCFFF9", "8D96AC", "FCFFF8", "687083", "E1E4DF", "565C6F", "969C9D", 1, 1, "1", S_Font("w600 s8"), "Segoe UI Symbol")
     AddCustomBtn("BtnEditFields",    S_Opt("x917 y284 w19 h14"), "OnEditFieldsMenu",        "▼", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1, "1", S_Font("w600 s5"), "Segoe UI Symbol")
-    AddCustomBtn("BtnCheck",     S_Opt("x1037 y16 w25 h25"), "OnCheck",          "@INFO",   "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
-    AddCustomBtn("BtnToolPaths", S_Opt("x1066 y16 w25 h25"), "OnOpenToolPaths",  "@FOLDER", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
-    AddCustomBtn("BtnViewMode",  S_Opt("x1108 y16 w40 h25"), "OnToggleViewMode", "@SWITCH", "5B7A9E", "FCFFF9", "6D8DB3", "FCFFF8", "4D6887", "E1E4DF", "565C6F", "969C9D", 1, 1)
+    AddCustomBtn("BtnCheck",     S_Opt("x1043 y16 w25 h25"), "OnCheck",          "@INFO",   "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
+    AddCustomBtn("BtnToolPaths", S_Opt("x1072 y16 w25 h25"), "OnOpenToolPaths",  "@FOLDER", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
+    AddCustomBtn("BtnMenu",      S_Opt("x1111 y16 w30 h25"), "OnOpenMainMenu",   "@MENU",   "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
     AddCustomBtn("BtnCopyCMD",     S_Opt("x461 y601 w239 h24"), "OnCopyCMD",     "↓ Copy Current Settings to CMD", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1, "1", S_Font("w600 s10"))
     AddCustomBtn("BtnEditRules",   S_Opt("x161 y381 w25 h25"),  "OnEditRules",   "@GEAR",  "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
     AddCustomBtn("BtnEditAria2",   S_Opt("x837 y527 w25 h25"),  "OnEditAria2",   "@GEAR",  "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
@@ -298,9 +299,8 @@ Gui, Font, % S_Font("w600 s10 c9BA5B0"), Segoe UI
 Gui, Add, Text, % S_Opt("x187 y23 w520 h22") " vV_UrlCount hwndhUrlCount gCustomBtn_DummyClick BackgroundTrans", URLs: 0 / 0 lines
 Gui, Add, Text, % S_Opt("x187 y23 w400 h22") " vV_PasteFeedback hwndhPasteFeedback BackgroundTrans Hidden",
     Gui,Font,% S_Font("s10 cE8F3FD w500"),
-    Gui,Add,DropDownList,% S_Opt("x957 y16 w76") " vV_tool_version",yt-dlp`n`nFFmpeg`naria2c`nDeno`nGUI
-    ; --- Filename & Directories & 下段コントロール（ミニ表示） ---
-    Gui,Add,DropDownList,% S_Opt("x30 y381 w129") " vV_filename_template gCheck_filename_template",Title Only`n`nTitle + ID`nTitle + Tech/Spec`nCustom (By Site)`n
+    Gui,Add,DropDownList,% S_Opt("x963 y16 w76") " vV_tool_version",yt-dlp`n`nFFmpeg`naria2c`nDeno`nGUI
+    Gui,Add,DropDownList,% S_Opt("x30 y381 w129") " vV_filename_template gCheck_filename_template",Title Only`nTitle + ID`n`nTitle + Tech/Spec`nCustom (By Site)
     Gui,Add,ComboBox,% S_Opt("x192 y381 w63") " vV_title_limit",`n170`n`n
     Gui,Add,ComboBox,% S_Opt("x258 y381 w342") " vV_prefix hwndhComboPrefix gOnClearableComboChange",
     Gui,Add,ComboBox,% S_Opt("x633 y381 w342") " vV_suffix hwndhComboSuffix gOnClearableComboChange",
@@ -308,14 +308,14 @@ Gui, Add, Text, % S_Opt("x187 y23 w400 h22") " vV_PasteFeedback hwndhPasteFeedba
     Gui,Add,ComboBox,% S_Opt("x581 y451 w518") " vV_tmp_dir",%DefaultDlDir%`n`n
     Gui,Add,ComboBox,% S_Opt("x30 y527 w336") " vV_referer gOnClearableComboChange",
     Gui,Add,DropDownList,% S_Opt("x370 y527 w88") " vV_cookies hwndhCookies",`n`nBrave`nChrome`nChromium`nEdge`nFirefox`nOpera`nSafari`nVivaldi`nWhale`ncookies.txt
-    Gui,Add,ComboBox,% S_Opt("x461 y527 w54") " vV_fragments",4`n`n
-    Gui,Add,DropDownList,% S_Opt("x767 y527 w68") " vV_aria2c gCheck_aria2c hwndhAria2Mode",Off`n`nAuto`nAlways`n
-    Gui,Add,ComboBox,% S_Opt("x868 y527 w50") " vV_aria2c_split",4`n`n
-    Gui,Add,DropDownList,% S_Opt("x965 y527 w143") " vV_window_behavior hwndhWindowBehavior",Auto Close`nKeep Open on Error`n`nAlways Keep Open`n
+    Gui,Add,ComboBox,% S_Opt("x461 y527 w54") " vV_fragments",`n`n4
+    Gui,Add,DropDownList,% S_Opt("x767 y527 w68") " vV_aria2c gCheck_aria2c hwndhAria2Mode",Off`n`nAuto`nAlways
+    Gui,Add,ComboBox,% S_Opt("x868 y527 w50") " vV_aria2c_split",`n`n4
+    Gui,Add,DropDownList,% S_Opt("x965 y527 w143") " vV_window_behavior hwndhWindowBehavior",Auto Close`nKeep Open on Error`n`nAlways Keep Open
     Gui,Add,ComboBox,% S_Opt("x174 y638 w887") " vV_custom_cmd hwndhCombo2 gOnClearableComboChange",
 
     Gui,Font,w600 s9 cE8F3FD,Segoe UI
-    Gui,Add,Checkbox,% S_Opt("x1013 y386") " Checked1 vV_clear_affix hwndhChkClearAffix",Auto-Clear Both
+    Gui,Add,Checkbox,% S_Opt("x1013 y386") " vV_clear_affix hwndhChkClearAffix",Auto-Clear Both
     Gui,Add,Checkbox,% S_Opt("x571 y511") " Checked1 vV_keep_timestamp hwndhChkKeepTimestamp",Keep Timestamp
     Gui,Add,Checkbox,% S_Opt("x571 y531") " Checked1 vV_embed_chapters hwndhChkEmbedChapters",Embed Chapters
     Gui,Add,Checkbox,% S_Opt("x571 y551") " vV_embed_thumbnail hwndhChkEmbedThumbnail",Embed Thumbnail
@@ -336,8 +336,8 @@ Gui, Add, Text, % S_Opt("x187 y23 w400 h22") " vV_PasteFeedback hwndhPasteFeedba
     Gui,Add,Text,% S_Opt("x958 y484"),Command Prompt
 
     Gui,Font,w600 s9 cE8F3FD,Segoe UI
-    Gui,Add,Text,% S_Opt("x959 y0"),Tools && Paths
-    Gui,Add,Text,% S_Opt("x1109 y0"),UI Size
+    Gui,Add,Text,% S_Opt("x969 y0"),Tools && Paths
+    Gui,Add,Text,% S_Opt("x1109 y0"),Menu
     Gui,Add,Text,% S_Opt("x78 y185"),Resolution
     Gui,Add,Text,% S_Opt("x158 y185"),FPS
     Gui,Add,Text,% S_Opt("x238 y185"),HDR
@@ -353,7 +353,7 @@ Gui, Add, Text, % S_Opt("x187 y23 w400 h22") " vV_PasteFeedback hwndhPasteFeedba
     Gui,Add,Text,% S_Opt("x32 y433"),Download Path
     Gui,Add,Text,% S_Opt("x583 y433"),Temp Path
     Gui,Add,Text,% S_Opt("x32 y363"),Filename Template
-    Gui,Add,Text,% S_Opt("x194 y363"),Title Limit
+    Gui,Add,Text,% S_Opt("x192 y363"),Title Limit
     Gui,Add,Text,% S_Opt("x265 y363"),Prefix
     Gui,Add,Text,% S_Opt("x640 y363"),Suffix
     Gui,Add,Text,% S_Opt("x32 y509"),Referer
@@ -390,7 +390,7 @@ Gui,Add,Edit,x12 y56 w1330 h164 -Wrap HScroll vV_Edit gCheckURLs
     Gui,Add,DropDownList,x95 y365 w79 vV_acodec,`n`nFLAC`nALAC`nWAV`nOpus`nAAC`nVorbis`nAC3`nEAC3`nDTS`nMP3
     Gui,Add,DropDownList,x179 y365 w79 vV_abr,`n`nMax`n~320k`n~256k`n~192k`n~160k`n~128k`n~96k`n~64k`n~48k`n~32k`nMin
     Gui,Add,DropDownList,x263 y365 w79 vV_aext,`n`nM4A`nWebM`nOpus`nFLAC`nWAV`nOGG`nMP3`nAAC
-    Gui,Add,DropDownList,x347 y365 w79 vV_alang,`n`nOrig`nJa`nEn`nAr`nCs`nDa`nDe`nEl`nEs`nFi`nFr`nHe`nHi`nHu`nId`nIt`nKo`nMs`nNl`nNo`nPl`nPt`nPt-BR`nRo`nRu`nSv`nTh`nTl`nTr`nUk`nVi`nZh`nZh-Hans`nZh-Hant`nNo Orig
+    Gui,Add,DropDownList,x347 y365 w79 vV_alang,`n`nOrig`nAr`nCs`nDa`nDe`nEl`nEn`nEs`nFi`nFr`nHe`nHi`nHu`nId`nIt`nJa`nKo`nMs`nNl`nNo`nPl`nPt`nPt-BR`nRo`nRu`nSv`nTh`nTl`nTr`nUk`nVi`nZh`nZh-Hans`nZh-Hant`nNo Orig
     Gui,Add,ComboBox,x467 y275 w483 vV_format gOnClearableComboChange hwndhComboFormat,
     Gui,Add,ComboBox,x467 y359 w483 vV_extra_options gOnClearableComboChange hwndhExtraOptions,
 
@@ -409,9 +409,9 @@ Gui,Add,Edit,x12 y56 w1330 h164 -Wrap HScroll vV_Edit gCheckURLs
     AddCustomBtn("BtnExtraPresets",  "x679 y329 w16 h16",  "OnOpenExtraPresetsMenu",  "▼", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1, "1", "w600 s6", "Segoe UI Symbol")
     AddCustomBtn("BtnPasteDrop",     "x179 y15 w24 h33",   "OnPasteDropdown",         "▼", "747D92", "FCFFF9", "8D96AC", "FCFFF8", "687083", "E1E4DF", "565C6F", "969C9D", 1, 1, "1", "w600 s9", "Segoe UI Symbol")
     AddCustomBtn("BtnEditFields",    "x1084 y367 w21 h16", "OnEditFieldsMenu",        "▼", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1, "1", "w600 s6", "Segoe UI Symbol")
-    AddCustomBtn("BtnCheck",     "x1217 y20 w28 h28", "OnCheck",          "@INFO",   "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
-    AddCustomBtn("BtnToolPaths", "x1249 y20 w28 h28", "OnOpenToolPaths",  "@FOLDER", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
-    AddCustomBtn("BtnViewMode",  "x1296 y20 w45 h28", "OnToggleViewMode", "@SWITCH", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
+    AddCustomBtn("BtnCheck",     "x1227 y20 w28 h28", "OnCheck",          "@INFO",   "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
+    AddCustomBtn("BtnToolPaths", "x1259 y20 w28 h28", "OnOpenToolPaths",  "@FOLDER", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
+    AddCustomBtn("BtnMenu",     "x1302 y20 w32 h28" , "OnOpenMainMenu",   "@MENU",   "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
     AddCustomBtn("BtnCopyCMD",     "x542 y761 w271 h25", "OnCopyCMD",     "↓ Copy Current Settings to CMD", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1, "1", "w600 s11")
     AddCustomBtn("BtnEditRules",   "x186 y490 w28 h28",  "OnEditRules",   "@GEAR",  "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
     AddCustomBtn("BtnEditAria2",   "x980 y664 w28 h28",  "OnEditAria2",   "@GEAR",  "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1)
@@ -432,9 +432,8 @@ Gui, Font, w600 s11 c9BA5B0, Segoe UI
 Gui, Add, Text, x214 y29 w600 h24 vV_UrlCount hwndhUrlCount gCustomBtn_DummyClick BackgroundTrans, URLs: 0 / 0 lines
 Gui, Add, Text, x214 y29 w500 h24 vV_PasteFeedback hwndhPasteFeedback BackgroundTrans Hidden,
     Gui,Font,s11 cE8F3FD w500,
-    Gui,Add,DropDownList,x1131 y20 w82 vV_tool_version,yt-dlp`n`nFFmpeg`naria2c`nDeno`nGUI
-    ; --- Filename & Directories & 下段コントロール（標準表示・Y座標 -3px 調整済み） ---
-    Gui,Add,DropDownList,x40 y490 w144 vV_filename_template gCheck_filename_template,Title Only`n`nTitle + ID`nTitle + Tech/Spec`nCustom (By Site)`n
+    Gui,Add,DropDownList,x1141 y20 w82 vV_tool_version,yt-dlp`n`nFFmpeg`naria2c`nDeno`nGUI
+    Gui,Add,DropDownList,x40 y490 w144 vV_filename_template gCheck_filename_template,Title Only`nTitle + ID`n`nTitle + Tech/Spec`nCustom (By Site)
     Gui,Add,ComboBox,x221 y490 w65 vV_title_limit,`n170`n`n
     Gui,Add,ComboBox,x289 y490 w414 vV_prefix hwndhComboPrefix gOnClearableComboChange,
     Gui,Add,ComboBox,x740 y490 w414 vV_suffix hwndhComboSuffix gOnClearableComboChange,
@@ -442,14 +441,14 @@ Gui, Add, Text, x214 y29 w500 h24 vV_PasteFeedback hwndhPasteFeedback Background
     Gui,Add,ComboBox,x683 y575 w606 vV_tmp_dir,%DefaultDlDir%`n`n
     Gui,Add,ComboBox,x40 y664 w407 vV_referer gOnClearableComboChange,
     Gui,Add,DropDownList,x451 y664 w93 vV_cookies hwndhCookies,`n`nBrave`nChrome`nChromium`nEdge`nFirefox`nOpera`nSafari`nVivaldi`nWhale`ncookies.txt
-    Gui,Add,ComboBox,x547 y664 w58 vV_fragments,4`n`n
-    Gui,Add,DropDownList,x906 y664 w72 vV_aria2c gCheck_aria2c hwndhAria2Mode,Off`n`nAuto`nAlways`n
-    Gui,Add,ComboBox,x1015 y664 w54 vV_aria2c_split,4`n`n
-    Gui,Add,DropDownList,x1139 y664 w156 vV_window_behavior hwndhWindowBehavior,Auto Close`nKeep Open on Error`n`nAlways Keep Open`n
+    Gui,Add,ComboBox,x547 y664 w58 vV_fragments,`n`n4
+    Gui,Add,DropDownList,x906 y664 w72 vV_aria2c gCheck_aria2c hwndhAria2Mode,Off`n`nAuto`nAlways
+    Gui,Add,ComboBox,x1015 y664 w54 vV_aria2c_split,`n`n4
+    Gui,Add,DropDownList,x1139 y664 w156 vV_window_behavior hwndhWindowBehavior,Auto Close`nKeep Open on Error`n`nAlways Keep Open
     Gui,Add,ComboBox,x191 y803 w1055 vV_custom_cmd hwndhCombo2 gOnClearableComboChange,
 
     Gui,Font,w600 s10,
-    Gui,Add,Checkbox,x1195 y496 Checked1 vV_clear_affix hwndhChkClearAffix,Auto-Clear Both
+    Gui,Add,Checkbox,x1195 y496 vV_clear_affix hwndhChkClearAffix,Auto-Clear Both
     Gui,Add,Checkbox,x670 y648 Checked1 vV_keep_timestamp hwndhChkKeepTimestamp,Keep Timestamp
     Gui,Add,Checkbox,x670 y670 Checked1 vV_embed_chapters hwndhChkEmbedChapters,Embed Chapters
     Gui,Add,Checkbox,x670 y692 vV_embed_thumbnail hwndhChkEmbedThumbnail,Embed Thumbnail
@@ -470,8 +469,8 @@ Gui, Add, Text, x214 y29 w500 h24 vV_PasteFeedback hwndhPasteFeedback Background
     Gui,Add,Text,x1130 y614,Command Prompt
 
     Gui,Font,w600 s9 cE8F3FD,
-    Gui,Add,Text,x1133 y3,Tools && Paths
-    Gui,Add,Text,x1297 y3,UI Size
+    Gui,Add,Text,x1148 y2,Tools && Paths
+    Gui,Add,Text,x1300 y2,Menu
     Gui,Add,Text,x97 y259,Resolution
     Gui,Add,Text,x181 y259,FPS
     Gui,Add,Text,x265 y259,HDR
@@ -487,7 +486,7 @@ Gui, Add, Text, x214 y29 w500 h24 vV_PasteFeedback hwndhPasteFeedback Background
     Gui,Add,Text,x42 y557,Download Path
     Gui,Add,Text,x685 y557,Temp Path
     Gui,Add,Text,x42 y472,Filename Template
-    Gui,Add,Text,x223 y472,Title Limit
+    Gui,Add,Text,x221 y472,Title Limit
     Gui,Add,Text,x295 y472,Prefix
     Gui,Add,Text,x746 y472,Suffix
     Gui,Add,Text,x42 y646,Referer
@@ -525,7 +524,7 @@ RegisterBtnTooltip("BtnFormatPresets", "Format (-f) Presets", "Select, save, or 
 RegisterBtnTooltip("BtnExtraPresets",  "Extra Options Presets", "Select, save, or manage extra yt-dlp argument presets.", 365, 80, "TopRight")
 RegisterBtnTooltip("BtnCheck",        "Version Information", "Displays version details and file path for the selected tool.", 375, 80, "BottomLeft", 1000)
 RegisterBtnTooltip("BtnToolPaths",    "External Tool Paths", "Configure custom executable paths for yt-dlp, FFmpeg, aria2c, and Deno.", 395, 97, "BottomLeft", 1000)
-RegisterBtnTooltip("BtnViewMode",     "Toggle UI Size", "Switches between Standard and Mini UI modes.", 315, 80, "BottomLeft", 1000)
+RegisterBtnTooltip("BtnMenu",         "Menu", "Opens the application menu.", 200, 80, "BottomLeft", 1000)
 
 RegisterBtnTooltip("BtnClear",        "Clear URLs", "Clears all text in the URL input box.", 239, 80, "BottomRight", 1000)
 RegisterBtnTooltip("BtnPaste",        "Paste URLs", "Pastes clipboard URLs using the active Paste Options.`n(Applies to Ctrl+V, right-click Paste, and all D&&D inputs.`nHold Ctrl+Shift with V, Paste, or D&&D to invert Replace/Append mode.)", 448, 115, "BottomRight", 1000)
@@ -564,24 +563,41 @@ mainH := S_Val(targetBaseH)
 mainOpts := GetWindowShowOpts(posSectionKey, 0, mainH)
 mainOpts := RegExReplace(mainOpts, "\bw\d+\s*", "")
 mainOpts := RegExReplace(mainOpts, "\bh\d+", "h" mainH)
-Gui, 1:Show, %mainOpts%, GAWA Downloader
-ApplyWindowPos("1", posSectionKey, true) ; ★追加（位置のみ物理座標で復元）
+
+; 1. 新しいメインGUIを非表示(Hide)のまま構築・座標確定させる
+Gui, 1:Show, %mainOpts% Hide, GAWA Downloader
+ApplyWindowPos("1", posSectionKey, true)
+
+; 2. テキスト・カウントを非表示のうちに復元
 GuiControlGet, hMainEdit, 1:Hwnd, V_Edit
 HookUrlEditPaste(hMainEdit)
-RegisterUrlEditOleDrop(hMainEdit) ;ブラウザからのリンク/テキストD&Dを有効化
+RegisterUrlEditOleDrop(hMainEdit)
 if (Saved_V_Edit != "") {
     GuiControl, 1:, V_Edit, %Saved_V_Edit%
     Saved_V_Edit := ""
 }
+Gosub, CheckURLs
+
+; 3. OSのウィンドウ出現アニメーションを一時無効化して即座に表示し、直後に元に戻す
+Gui, 1:+LastFound
+hNewMain := WinExist()
+DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", hNewMain, "UInt", 3, "Int*", 1, "UInt", 4)
+Gui, 1:Show
+DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", hNewMain, "UInt", 3, "Int*", 0, "UInt", 4)
+
+; 4. ウィンドウ表示によるOS標準の全選択(DLGC_HASSETSEL)を上書きし、元のカーソル・選択位置とフォーカスを復元
+if (Saved_HadFocus) {
+    GuiControl, 1:Focus, V_Edit
+    Saved_HadFocus := false
+}
 if (Saved_SelStart != "" && Saved_SelEnd != "") {
-    PostMessage, 0x00B1, %Saved_SelStart%, %Saved_SelEnd%,, ahk_id %hMainEdit%
+    DllCall("SendMessage", "Ptr", hMainEdit, "UInt", 0x00B1, "Ptr", Saved_SelStart, "Ptr", Saved_SelEnd) ; EM_SETSEL
+    DllCall("SendMessage", "Ptr", hMainEdit, "UInt", 0x00B7, "Ptr", 0, "Ptr", 0) ; EM_SCROLLCARET
     Saved_SelStart := "", Saved_SelEnd := ""
 } else {
-    PostMessage, 0x00B1, -1, -1,, ahk_id %hMainEdit%
+    DllCall("SendMessage", "Ptr", hMainEdit, "UInt", 0x00B1, "Ptr", -1, "Ptr", -1)
 }
-Gosub, CheckURLs ; ★テキスト復元後にURLカウントとルール一致数を再計算
 return
-
 
 ; ==============================================================================
 ; 標準表示（Std） ↔ ミニ表示（Mini）の即時切り替えハンドラ
@@ -591,6 +607,7 @@ OnToggleViewMode:
     SetPasteFeedback("")
     Saved_V_Edit := V_Edit
     GuiControlGet, hMainEdit, 1:Hwnd, V_Edit
+    Saved_HadFocus := (DllCall("GetFocus", "Ptr") = hMainEdit) ; 切り替え前にV_Editへフォーカスがあったか記録
     VarSetCapacity(selStart, 4, 0), VarSetCapacity(selEnd, 4, 0)
     DllCall("SendMessage", "Ptr", hMainEdit, "UInt", 0x00B0, "Ptr", &selStart, "Ptr", &selEnd) ; EM_GETSEL
     Saved_SelStart := NumGet(selStart, 0, "UInt")
@@ -947,8 +964,9 @@ merge:=""
 Loop,Parse,list,`n,`r
 	{
 	Fu_options_per_URL()
-	prm:=RegExReplace(x ytdlpExe x " " x A_LoopField x " " prm_options_print " " prm_options_per_URL_print " " StandardFields," +(-{1,2}[a-zA-Z0-9])"," $1")
-	prm:=EscapeForBatch(prm)
+	cleanDispCmd := RegExReplace(x ytdlpExe x " " x A_LoopField x " " prm_options_print " " prm_options_per_URL_print " " StandardFields," +(-{1,2}[a-zA-Z0-9])"," $1")
+	histOpt := BuildHistoryPrintArg("Video Info", A_LoopField, "Standard", cleanDispCmd)
+	prm := EscapeForBatch(cleanDispCmd " " histOpt)
 	If(A_Index=1){
 		merge.="@echo off`r`nsetlocal DisableDelayedExpansion`r`nchcp 65001 > nul`r`ntitle Video Info Fetching... (" A_Index "/" Count ")  - GAWA Downloader`r`necho " A_Index "/" Count "`r`n" prm
 		continue
@@ -964,11 +982,12 @@ Loop,Parse,list,`n,`r
 Loop,parse,list,`n,`r
 	{
 	Fu_options_per_URL()
-	prm:=RegExReplace(x A_LoopField x " " prm_options_print " " prm_options_per_URL_print " " StandardFields," +(-{1,2}[a-zA-Z0-9])"," $1")
+	cleanDispCmd := RegExReplace(x A_LoopField x " " prm_options_print " " prm_options_per_URL_print " " StandardFields," +(-{1,2}[a-zA-Z0-9])"," $1")
+	histOpt := BuildHistoryPrintArg("Video Info", A_LoopField, "Standard", x ytdlpExe x " " cleanDispCmd)
+	prm := cleanDispCmd " " histOpt
 	run,%ComSpec% /k "title Video Info Fetching... - GAWA Downloader && "%ytdlpExe%" %prm% && title Video Info - GAWA Downloader"
 	}
 }
-
 return
 
 OnAllFields:
@@ -994,8 +1013,9 @@ merge:=""
 Loop,Parse,list,`n,`r
 	{
 	Fu_options_per_URL()
-	prm:=RegExReplace(x ytdlpExe x " " x A_LoopField x " " prm_options_print " " prm_options_per_URL_print " " AllFields," +(-{1,2}[a-zA-Z0-9])"," $1")
-	prm:=EscapeForBatch(prm)
+	cleanDispCmd := RegExReplace(x ytdlpExe x " " x A_LoopField x " " prm_options_print " " prm_options_per_URL_print " " AllFields," +(-{1,2}[a-zA-Z0-9])"," $1")
+	histOpt := BuildHistoryPrintArg("Video Info", A_LoopField, "All Fields", cleanDispCmd)
+	prm := EscapeForBatch(cleanDispCmd " " histOpt)
 	If(A_Index=1){
 		merge.="@echo off`r`nsetlocal DisableDelayedExpansion`r`nchcp 65001 > nul`r`ntitle Video Info Fetching... (" A_Index "/" Count ")  - GAWA Downloader`r`necho " A_Index "/" Count "`r`n" prm
 		continue
@@ -1011,7 +1031,9 @@ Loop,Parse,list,`n,`r
 Loop,parse,list,`n,`r
 	{
 	Fu_options_per_URL()
-	prm:=RegExReplace(x A_LoopField x " " prm_options_print " " prm_options_per_URL_print " " AllFields," +(-{1,2}[a-zA-Z0-9])"," $1")
+	cleanDispCmd := RegExReplace(x A_LoopField x " " prm_options_print " " prm_options_per_URL_print " " AllFields," +(-{1,2}[a-zA-Z0-9])"," $1")
+	histOpt := BuildHistoryPrintArg("Video Info", A_LoopField, "All Fields", x ytdlpExe x " " cleanDispCmd)
+	prm := cleanDispCmd " " histOpt
 	run,%ComSpec% /k "title Video Info Fetching... - GAWA Downloader && "%ytdlpExe%" %prm% && title Video Info - GAWA Downloader"
 	}
 }
@@ -1046,9 +1068,13 @@ Loop,Parse,list,`n,`r
 	Fu_aria2c_options()
 	Fu_options_per_URL()
 	seq_title := "--console-title --progress-template ""download-title:Downloading... (" A_Index "/" Count ") | %(progress._percent_str)s | %(progress._speed_str)s | ETA: %(progress._eta_str)s | %(info.title)s.%(info.ext)s - GAWA Downloader"""
-	prm:=RegExReplace(x ytdlpExe x " " x A_LoopField x " " aria2c " " parameters " " prm_options " " prm_options_per_URL,""" +-",""" -")
-	prm:=StrReplace(prm,console_title,seq_title)
-	prm:=EscapeForBatch(prm)
+	cleanDispCmd := RegExReplace(x ytdlpExe x " " x A_LoopField x " " aria2c " " parameters " " prm_options " " prm_options_per_URL,""" +-",""" -")
+	cleanDispCmd := StrReplace(cleanDispCmd,console_title,seq_title)
+
+	; 最初からタイトル進捗オプションを含まない prm_options_per_URL_clean で履歴用コマンドを構築
+	dispCmdForHist := Trim(RegExReplace(x ytdlpExe x " " x A_LoopField x " " aria2c " " parameters " " prm_options " " prm_options_per_URL_clean, "\s{2,}", " "))
+	histOpt := BuildHistoryPrintArg("Download", A_LoopField, V_dl_dir, dispCmdForHist)
+	prm := EscapeForBatch(cleanDispCmd " " histOpt)
 
 	If(A_Index=1){
 		merge.="@echo off`r`nsetlocal DisableDelayedExpansion`r`nchcp 65001 > nul`r`nset ERROR=0`r`ntitle Downloading... (" A_Index "/" Count ") - GAWA Downloader`r`necho 1/" Count "`r`n" prm "`r`nif %errorlevel% neq 0 (`r`nset ERROR=1`r`n)"
@@ -1071,8 +1097,13 @@ Loop,Parse,list,`n,`r
 		Fu_aria2c_options()
 		Fu_options_per_URL()
 		ind_title := "--console-title --progress-template ""download-title:Downloading... | %(progress._percent_str)s | %(progress._speed_str)s | ETA: %(progress._eta_str)s | %(info.title)s.%(info.ext)s - GAWA Downloader"""
-		prm:=RegExReplace(x A_LoopField x " " aria2c " " parameters " " prm_options " " prm_options_per_URL,""" +-",""" -")
-		prm:=StrReplace(prm,console_title,ind_title)
+		cleanDispCmd := RegExReplace(x A_LoopField x " " aria2c " " parameters " " prm_options " " prm_options_per_URL,""" +-",""" -")
+		cleanDispCmd := StrReplace(cleanDispCmd,console_title,ind_title)
+
+		; 最初からタイトル進捗オプションを含まない prm_options_per_URL_clean で履歴用コマンドを構築
+		dispCmdForHist := Trim(RegExReplace(x ytdlpExe x " " x A_LoopField x " " aria2c " " parameters " " prm_options " " prm_options_per_URL_clean, "\s{2,}", " "))
+		histOpt := BuildHistoryPrintArg("Download", A_LoopField, V_dl_dir, dispCmdForHist)
+		prm := cleanDispCmd " " histOpt
 
 		If(V_window_behavior="Always Keep Open")
 			Run, %ComSpec% /k "title Downloading... - GAWA Downloader && "%ytdlpExe%" %prm% && title Download Done - GAWA Downloader"
@@ -1169,19 +1200,19 @@ If(list=""){
 	else{
 		Fu_aria2c_options()
 		Fu_options_per_URL()
-		prm:=RegExReplace(aria2c " " parameters " " prm_options " " prm_options_per_URL," +(-{1,2}[a-zA-Z0-9])"," $1") ; ｢-アルファベット文字列｣の前の余計な半角スペースを一つにする
+		prm:=RegExReplace(aria2c " " parameters " " prm_options " " prm_options_per_URL_clean," +(-{1,2}[a-zA-Z0-9])"," $1")
 		}
 }else{
 	Loop,Parse,list,`n,`r
 		{
 		Fu_aria2c_options()
 		Fu_options_per_URL()
-		prm:=RegExReplace(aria2c " " parameters " " prm_options " " prm_options_per_URL," +(-{1,2}[a-zA-Z0-9])"," $1") ; ｢-アルファベット文字列｣の前の余計な半角スペースを一つにする
+		prm:=RegExReplace(aria2c " " parameters " " prm_options " " prm_options_per_URL_clean," +(-{1,2}[a-zA-Z0-9])"," $1")
 		break
 		}
 	}
 GuiControl,Text,V_custom_cmd,%prm%
-UpdateAllComboClearBtns() ; 
+UpdateAllComboClearBtns()
 return
 
 OnEdit:
@@ -1196,8 +1227,11 @@ if (ytdlpExe = "")
 	return
 list:=Fu_extract_URL()
 clean_custom_cmd := Fu_NormalizeCliChars(V_custom_cmd)
-; Custom CMD 内に --console-title が無ければ進捗タイトル用の引数を補完
-custom_title_opt := InStr(clean_custom_cmd, "--console-title") ? "" : " --console-title --progress-template ""download-title:Running... | %(progress._percent_str)s | %(progress._speed_str)s | ETA: %(progress._eta_str)s | %(info.title)s.%(info.ext)s - GAWA Downloader"""
+
+; 履歴記録用に --console-title と --progress-template "..." を除去した文字列を作成
+hist_custom_cmd := RegExReplace(clean_custom_cmd, "(?:^|\s)--console-title\b", "")
+hist_custom_cmd := RegExReplace(hist_custom_cmd, "(?:^|\s)--progress-template\s+(?:""[^""]*""|\S+)", "")
+hist_custom_cmd := Trim(RegExReplace(hist_custom_cmd, "\s{2,}", " "))
 
 If(list=""){
 	Gui, 1:+OwnDialogs
@@ -1205,7 +1239,8 @@ If(list=""){
 	IfMsgBox,Cancel
 		return
 	else{
-		cmd_args := clean_custom_cmd . custom_title_opt
+		histOpt := BuildHistoryPrintArg("Custom CMD", "(No URL)", hist_custom_cmd, x ytdlpExe x " " hist_custom_cmd)
+		cmd_args := Trim(clean_custom_cmd " " histOpt)
 		If(V_window_behavior="Always Keep Open")
 			Run, %ComSpec% /k "title Running... - GAWA Downloader && "%ytdlpExe%" %cmd_args% && title Command Done - GAWA Downloader"
 		else If(V_window_behavior="Keep Open on Error")
@@ -1226,8 +1261,10 @@ merge:=""
 If(V_sequential){
 Loop,Parse,list,`n,`r
 	{
-	seq_cmd_opt := InStr(clean_custom_cmd, "--console-title") ? "" : " --console-title --progress-template ""download-title:Running... (" A_Index "/" Count ") | %(progress._percent_str)s | %(progress._speed_str)s | ETA: %(progress._eta_str)s | %(info.title)s.%(info.ext)s - GAWA Downloader"""
-	run_prm:=EscapeForBatch(x ytdlpExe x " " x A_LoopField x " " clean_custom_cmd . seq_cmd_opt)
+	cleanDispCmd := Trim(x ytdlpExe x " " x A_LoopField x " " clean_custom_cmd)
+	histDispCmd  := Trim(x ytdlpExe x " " x A_LoopField x " " hist_custom_cmd)
+	histOpt := BuildHistoryPrintArg("Custom CMD", A_LoopField, hist_custom_cmd, histDispCmd)
+	run_prm:=EscapeForBatch(cleanDispCmd " " histOpt)
 	If(A_Index=1){
 		merge.="@echo off`r`nsetlocal DisableDelayedExpansion`r`nchcp 65001 > nul`r`nset ERROR=0`r`ntitle Running... (" A_Index "/" Count ") - GAWA Downloader`r`necho 1/" Count "`r`n" run_prm "`r`nif %errorlevel% neq 0 (`r`nset ERROR=1`r`n)"
 		continue
@@ -1246,7 +1283,10 @@ Loop,Parse,list,`n,`r
 }else{
 	Loop,parse,list,`n,`r
 		{
-		run_prm:=x A_LoopField x " " clean_custom_cmd . custom_title_opt
+		cleanDispCmd := Trim(x A_LoopField x " " clean_custom_cmd)
+		histDispCmd  := Trim(x ytdlpExe x " " x A_LoopField x " " hist_custom_cmd)
+		histOpt := BuildHistoryPrintArg("Custom CMD", A_LoopField, hist_custom_cmd, histDispCmd)
+		run_prm := cleanDispCmd " " histOpt
 		If(V_window_behavior="Always Keep Open")
 			Run, %ComSpec% /k "title Running... - GAWA Downloader && "%ytdlpExe%" %run_prm% && title Command Done - GAWA Downloader"
 		else If(V_window_behavior="Keep Open on Error")
@@ -1256,6 +1296,745 @@ Loop,Parse,list,`n,`r
 		}
 }
 AddComboHistory("V_custom_cmd", Trim(clean_custom_cmd))
+return
+
+OnOpenMainMenu:
+    try Menu, MainAppMenu, DeleteAll
+    Menu, MainAppMenu, Add, History...,         OnOpenDownloadHistory
+    Menu, MainAppMenu, Add, Open Data Folder,   OnOpenDataFolder
+    Menu, MainAppMenu, Add
+    Menu, MainAppMenu, Add, Mini UI Mode,       OnToggleViewMode
+    If (ViewMode = "Mini")
+        Menu, MainAppMenu, Check, Mini UI Mode
+    ShowPopupMenuUnderCtrl("1", "BtnMenu_TXT", "MainAppMenu", true)
+return
+
+OnOpenDownloadHistory:
+    ShowDownloadHistoryWindow()
+return
+
+; ==============================================================================
+; yt-dlp の --print-to-file 引数を生成する関数（動画タイトル自動記録用）
+; ==============================================================================
+BuildHistoryPrintArg(mode, url, info, fullCmd) {
+    global HistoryFile, x
+    TrimHistoryFileIfNeeded()
+    FormatTime, ts, , yyyy-MM-dd HH:mm:ss
+
+    cleanUrl  := EscapeHistoryField(url)
+    cleanInfo := EscapeHistoryField(info)
+    cleanCmd  := EscapeHistoryField(fullCmd)
+
+    ; Date / Mode / Site / Uploader / Channel / Title / URL / Info / FullCmd（計9列）
+    tpl := ts "`t" mode "`t%(extractor_key,extractor,webpage_url_domain)s`t%(uploader|)s`t%(channel|)s`t%(title)s`t" cleanUrl "`t" cleanInfo "`t" cleanCmd
+    return "--print-to-file " x tpl x " " x HistoryFile x
+}
+
+EscapeHistoryField(str) {
+    str := RegExReplace(str, "[\t\r\n]+", " ")
+    str := StrReplace(str, "%", "__PCT__")
+    str := StrReplace(str, """", "__QUOT__")
+    return str
+}
+
+UnescapeHistoryField(str, legacyQuoteFallback := false) {
+    str := StrReplace(str, "__PCT__", "%")
+    str := StrReplace(str, "__QUOT__", """")
+    ; 旧フォーマットで保存されたデータ（％ や '）の復元互換用
+    if (legacyQuoteFallback && InStr(str, "％")) {
+        str := StrReplace(str, "％", "%")
+        str := StrReplace(str, "'", """")
+    } else {
+        str := StrReplace(str, "％", "%")
+    }
+    return str
+}
+
+; ==============================================================================
+; 最大保存件数を超えた古い履歴をファイルから自動削除する関数
+; ==============================================================================
+TrimHistoryFileIfNeeded() {
+    global HistoryFile, MaxHistoryItems
+    if (!FileExist(HistoryFile) || MaxHistoryItems <= 0)
+        return
+
+    FileRead, rawHist, *P65001 %HistoryFile%
+    lines := []
+    Loop, Parse, rawHist, `n, `r
+    {
+        if (Trim(A_LoopField) != "")
+            lines.Push(A_LoopField)
+    }
+
+    ; これから1件追記されるため (MaxHistoryItems - 1) 件までに切り詰める
+    keepMax := MaxHistoryItems - 1
+    if (lines.Length() > keepMax) {
+        startIdx := lines.Length() - keepMax + 1
+        newOut := ""
+        Loop, %keepMax% {
+            newOut .= lines[startIdx + A_Index - 1] "`r`n"
+        }
+        FileDelete, %HistoryFile%
+        FileAppend, %newOut%, %HistoryFile%, UTF-8-RAW
+    }
+}
+
+; ==============================================================================
+; ダウンロード履歴閲覧・管理サブGUI（9列構成・コマンド全文プレビュー＆拡大対応）
+; ==============================================================================
+ShowDownloadHistoryWindow() {
+    global
+    HideAllCustomTooltips()
+    Gui, 1:+Disabled
+    ; 編集用の一時配列に読み込む
+    Gosub, LoadHistoryRecordsFromFile
+    IsHistCmdFormatted := false
+
+    Gui, DlHistory:New, +Owner1 +Resize +MinSize890x520 +LabelDlHistoryGui +Delimiter`n, Execution History
+    Gui, DlHistory:Color, 414756, 272C3A
+    ; 上部 Mode絞り込み（左端） ＆ 検索フィルタ（右隣） ＆ 最大件数設定
+    Gui, DlHistory:Font, s10 bold cE8F3FD, Segoe UI
+    Gui, DlHistory:Add, Text, vLbl_HistMode x15 y16, Mode:
+    Gui, DlHistory:Font, s10.5 normal cF3F8FE, Segoe UI
+    Gui, DlHistory:Add, DropDownList, vV_HistModeFilter gOnHistoryFilter x58 y12 w115 Choose1, All`nDownload`nVideo Info`nCustom CMD
+
+    Gui, DlHistory:Font, s10 bold cE8F3FD, Segoe UI
+    Gui, DlHistory:Add, Text, vLbl_HistSearch x185 y16, Filter:
+    Gui, DlHistory:Font, s11 normal cF3F8FE, Segoe UI
+    Gui, DlHistory:Add, Edit, vV_HistSearch gOnHistoryFilter x226 y12 w318 h26
+
+    Gui, DlHistory:Font, s10 bold cE8F3FD, Segoe UI
+    Gui, DlHistory:Add, Text, vLbl_HistMax x555 y16, Max Items:
+    Gui, DlHistory:Font, s11 normal cF3F8FE, Segoe UI
+    Gui, DlHistory:Add, Edit, vV_HistMaxItems Number Limit5 x628 y12 w65 h26, %MaxHistoryItems%
+
+    Gui, DlHistory:Font, s10 bold c9BA5B0, Segoe UI
+    Gui, DlHistory:Add, Text, vLbl_HistCount x710 y16 w245 Right,
+
+    ; 履歴一覧 ListView（9列構成：Full Command カラムを廃止し、下部プレビューへ集約）
+    Gui, DlHistory:Font, s10.5 normal cF3F8FE, Segoe UI
+    Gui, DlHistory:Add, ListView, vV_HistLV hwndhHistLV gOnHistorySelect x15 y46 w940 h325 AltSubmit Background434958 cF3F8FE, Date / Time`nMode`nSite`nUploader`nChannel`nVideo Title`nURL`nFolder / Custom Args`nNo.
+    RegisterZebraListView(hHistLV)
+
+    ; 1. カラム幅の復元（9列分・旧10列データからの移行時はデフォルト幅を適用）
+    defaultColW := [130, 75, 85, 110, 110, 195, 185, 145, 50]
+    IniRead, savedColStr, %IniFile%, HistoryUI, ColWidths, ERROR
+    savedCols := (savedColStr != "ERROR" && savedColStr != "") ? StrSplit(savedColStr, "|") : []
+    useSaved := (savedCols.Length() = 9)
+    Loop, 9 {
+        w := (useSaved && savedCols[A_Index] != "" && savedCols[A_Index] >= 10) ? (savedCols[A_Index] + 0) : defaultColW[A_Index]
+        LV_ModifyCol(A_Index, w)
+    }
+    LV_ModifyCol(9, "Integer") ; No.列を数値ソート・右寄せに設定
+
+    ; 2. カラム並び順の復元（LVM_SETCOLUMNORDERARRAY = 0x103A）
+    ; 内部インデックス: 0:Date/Time, 1:Mode, 2:Site, 3:Uploader, 4:Channel, 5:Title, 6:URL, 7:Info, 8:No.
+    defaultOrderStr := "8|0|1|2|5|6|3|4|7"
+    IniRead, savedOrderStr, %IniFile%, HistoryUI, ColOrder, ERROR
+    targetOrderStr := (savedOrderStr != "ERROR" && savedOrderStr != "") ? savedOrderStr : defaultOrderStr
+
+    savedOrder := StrSplit(targetOrderStr, "|")
+    if (savedOrder.Length() = 9) {
+        VarSetCapacity(ordArr, 36, 0)
+        validOrder := true
+        Loop, 9 {
+            idxVal := savedOrder[A_Index] + 0
+            if (idxVal < 0 || idxVal >= 9) {
+                validOrder := false
+                break
+            }
+            NumPut(idxVal, ordArr, (A_Index - 1) * 4, "Int")
+        }
+        if (validOrder)
+            DllCall("SendMessage", "Ptr", hHistLV, "UInt", 0x103A, "Ptr", 9, "Ptr", &ordArr)
+    }
+
+    ; 3. 前回のソート状態（列番号・昇順/降順）を復元
+    IniRead, savedSortCol,  %IniFile%, HistoryUI, SortCol,  0
+    IniRead, savedSortDesc, %IniFile%, HistoryUI, SortDesc, 0
+    HistLastSortCol := (savedSortCol >= 1 && savedSortCol <= 9) ? (savedSortCol + 0) : 0
+    HistSortDesc    := (savedSortDesc = 1) ? true : false
+
+    PopulateHistoryListView("", "All")
+
+    ; --- 選択行の Full Command プレビュー欄（ラベルのすぐ右隣に拡大ボタンのみ配置） ---
+    Gui, DlHistory:Font, s9.5 bold cE8F3FD, Segoe UI
+    Gui, DlHistory:Add, Text, vLbl_HistCmdPreview x15 y380 w198, Full Command (Selected Row):
+    AddCustomBtn("BtnHistCmdExpand", "x218 y376 w27 h22", "HistoryExpandCmdView", "@EXPAND", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1, "DlHistory")
+
+    Gui, DlHistory:Font, s10 normal cE9EEF4, Consolas
+    Gui, DlHistory:Add, Edit, vV_HistCmdPreview hwndH_sub_gui x15 y402 w940 h78 ReadOnly -WantReturn -Wrap HScroll,
+    SetEditCueBanner(H_sub_gui, "Select a row above to inspect the full command...")
+
+    ; 下部アクションボタン
+    AddCustomBtn("BtnHistAddUrl",   "x15 y492 w95 h34",   "HistoryAddUrlToMain",   "Add URL",       "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1, "DlHistory", "s11 w600")
+    AddCustomBtn("BtnHistCopyUrl",  "x117 y492 w90 h34",  "HistoryCopyUrl",        "Copy URL",      "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1, "DlHistory", "s11 w600")
+    AddCustomBtn("BtnHistCopyCmd",  "x214 y492 w95 h34",  "HistoryCopyCmd",        "Copy CMD",      "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1, "DlHistory", "s11 w600")
+    AddCustomBtn("BtnHistOpenDir",  "x316 y492 w105 h34", "HistoryOpenFolder",     "Open Folder",   "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1, "DlHistory", "s11 w600")
+    AddCustomBtn("BtnHistDelRow",   "x428 y492 w75 h34",  "HistoryDeleteSelected", "Delete",        "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1, "DlHistory", "s11 w600")
+    AddCustomBtn("BtnHistRefresh",  "x510 y492 w36 h34",  "HistoryReloadFromFile", "@REFRESH",      "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1, "DlHistory")
+    AddCustomBtn("BtnHistClearAll", "x645 y492 w100 h34", "HistoryClearAll",       "Clear All",     "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1, "DlHistory", "s11 w600")
+    AddCustomBtn("BtnHistOk",       "x755 y492 w95 h34",  "HistorySaveAndClose",   "OK",            "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1, "DlHistory", "s12 w600")
+    AddCustomBtn("BtnHistCancel",   "x860 y492 w95 h34",  "DlHistoryGuiClose",     "Cancel",        "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1, "DlHistory", "s12 w600")
+
+    RegisterBtnTooltip("BtnHistCmdExpand", "Expand Command View", "Opens the selected command(s) in a large resizable viewer window.", 430, 80, "TopRight", 600)
+    RegisterBtnTooltip("BtnHistDelRow",    "Delete Selected (Del)", "Removes the selected item(s) from the list.`nChanges are saved and applied when you close the window with OK.", 435, 97, "TopRight", 600)
+    RegisterBtnTooltip("BtnHistRefresh",   "Refresh History (F5)", "Reloads the latest execution history from history.tsv.", 345, 80, "TopRight", 600)
+    RegisterBtnTooltip("BtnHistClearAll",  "Clear All History", "Clears all items from the list.`nChanges are saved and applied when you close the window with OK.", 440, 97, "TopLeft", 600)
+
+    UpdateHistoryActionBtns()
+
+    showOpts := GetWindowShowOpts("DlHistory", 970, 542)
+    Gui, DlHistory:Show, %showOpts%
+    ApplyWindowPos("DlHistory", "DlHistory")
+    return
+
+DlHistoryGuiSize:
+    If (A_EventInfo = 1)
+        return
+    lvW     := A_GuiWidth - 30
+    prevH   := 78
+    lvH     := Max(120, A_GuiHeight - 136 - prevH)
+    lblCmdY := 46 + lvH + 9
+    fmtBtnY := 46 + lvH + 5
+    prevY   := 46 + lvH + 31
+    btnY    := A_GuiHeight - 50
+
+    ; 左側(x226) と 右側(Max Items + Showing = 426px) を除いた幅を検索欄に割り当て
+    searchW := Max(120, A_GuiWidth - 652)
+    maxLblX := 226 + searchW + 11
+    maxEdX  := maxLblX + 73
+
+    GuiControl, DlHistory:MoveDraw, V_HistSearch,   % "w" searchW
+    GuiControl, DlHistory:MoveDraw, Lbl_HistMax,    % "x" maxLblX
+    GuiControl, DlHistory:MoveDraw, V_HistMaxItems, % "x" maxEdX
+    GuiControl, DlHistory:MoveDraw, Lbl_HistCount,  % "x" (A_GuiWidth - 260)
+    GuiControl, DlHistory:Move,     V_HistLV,       % "w" lvW " h" lvH
+
+    GuiControl, DlHistory:MoveDraw, Lbl_HistCmdPreview, % "y" lblCmdY
+    MoveCustomBtn("BtnHistCmdExpand", 218, fmtBtnY)
+    GuiControl, DlHistory:MoveDraw, V_HistCmdPreview,   % "y" prevY " w" lvW " h" prevH
+
+    MoveCustomBtn("BtnHistAddUrl",   15,  btnY)
+    MoveCustomBtn("BtnHistCopyUrl",  117, btnY)
+    MoveCustomBtn("BtnHistCopyCmd",  214, btnY)
+    MoveCustomBtn("BtnHistOpenDir",  316, btnY)
+    MoveCustomBtn("BtnHistDelRow",   428, btnY)
+    MoveCustomBtn("BtnHistRefresh",  510, btnY)
+    MoveCustomBtn("BtnHistClearAll", A_GuiWidth - 325, btnY)
+    MoveCustomBtn("BtnHistOk",       A_GuiWidth - 215, btnY)
+    MoveCustomBtn("BtnHistCancel",   A_GuiWidth - 110, btnY)
+return
+
+OnHistoryFilter:
+    Gui, DlHistory:Submit, NoHide
+    PopulateHistoryListView(Trim(V_HistSearch), V_HistModeFilter)
+    UpdateHistoryActionBtns()
+return
+
+OnHistorySelect:
+    UpdateHistoryActionBtns()
+    if (A_GuiEvent = "DoubleClick")
+        Gosub, HistoryAddUrlToMain
+    else if (A_GuiEvent = "ColClick") {
+        Gui, DlHistory:Default
+        Gui, DlHistory:ListView, V_HistLV
+        clickedCol := A_EventInfo
+        if (HistLastSortCol = clickedCol) {
+            HistSortDesc := !HistSortDesc
+        } else {
+            HistLastSortCol := clickedCol
+            HistSortDesc := false
+        }
+        sortOpt := HistSortDesc ? "SortDesc" : "Sort"
+        if (clickedCol = 9)
+            sortOpt .= " Integer"
+        LV_ModifyCol(clickedCol, sortOpt)
+        UpdateHistorySortHeader(HistLastSortCol, HistSortDesc)
+    }
+return
+
+HistoryExpandCmdView:
+    GuiControlGet, curCmdTxt, DlHistory:, V_HistCmdPreview
+    if (Trim(curCmdTxt) = "")
+        return
+    ShowCmdPreviewWindowFromHistory(curCmdTxt)
+return
+
+HistoryAddUrlToMain:
+    Gui, DlHistory:Default
+    Gui, DlHistory:ListView, V_HistLV
+    urlsToAdd := ""
+    addedCnt := 0
+    row := 0
+    Loop {
+        row := LV_GetNext(row)
+        if (!row)
+            break
+        LV_GetText(origIdx, row, 9)
+        idx := origIdx + 0
+        selUrl := (idx >= 1 && idx <= TempHistoryRecords.Length()) ? TempHistoryRecords[idx].Url : ""
+        if (selUrl != "" && selUrl != "(No URL)") {
+            urlsToAdd .= (urlsToAdd = "" ? "" : "`r`n") . selUrl
+            addedCnt++
+        }
+    }
+    if (urlsToAdd = "")
+        return
+
+    GuiControlGet, curEdit, 1:, V_Edit
+    curEdit := RTrim(curEdit, " `t`r`n")
+    newEdit := (curEdit != "") ? (curEdit "`r`n" urlsToAdd) : urlsToAdd
+    GuiControl, 1:, V_Edit, %newEdit%
+
+    Gui, 1:Default
+    Gosub, CheckURLs
+    Gui, DlHistory:Default
+
+    ToolTip, % addedCnt . " URL(s) added to main input box."
+    SetTimer, RemoveHistToolTip, -1500
+return
+
+HistoryCopyUrl:
+    Gui, DlHistory:Default
+    Gui, DlHistory:ListView, V_HistLV
+    outUrls := ""
+    cnt := 0
+    row := 0
+    Loop {
+        row := LV_GetNext(row)
+        if (!row)
+            break
+        LV_GetText(origIdx, row, 9)
+        idx := origIdx + 0
+        selUrl := (idx >= 1 && idx <= TempHistoryRecords.Length()) ? TempHistoryRecords[idx].Url : ""
+        if (selUrl != "" && selUrl != "(No URL)") {
+            outUrls .= (outUrls = "" ? "" : "`r`n") . selUrl
+            cnt++
+        }
+    }
+    if (outUrls != "") {
+        Clipboard := outUrls
+        ToolTip, % cnt . " URL(s) copied to clipboard."
+        SetTimer, RemoveHistToolTip, -1500
+    }
+return
+
+HistoryCopyCmd:
+    Gui, DlHistory:Default
+    Gui, DlHistory:ListView, V_HistLV
+    outCmds := ""
+    cnt := 0
+    row := 0
+    Loop {
+        row := LV_GetNext(row)
+        if (!row)
+            break
+        LV_GetText(origIdx, row, 9)
+        idx := origIdx + 0
+        selCmd := (idx >= 1 && idx <= TempHistoryRecords.Length()) ? TempHistoryRecords[idx].Cmd : ""
+        if (selCmd != "") {
+            outCmds .= (outCmds = "" ? "" : "`r`n") . selCmd
+            cnt++
+        }
+    }
+    if (outCmds != "") {
+        Clipboard := outCmds
+        ToolTip, % cnt . " command(s) copied to clipboard."
+        SetTimer, RemoveHistToolTip, -1500
+    }
+return
+
+HistoryOpenFolder:
+    Gui, DlHistory:Default
+    Gui, DlHistory:ListView, V_HistLV
+    row := LV_GetNext(0)
+    if (row <= 0)
+        return
+    LV_GetText(origIdx, row, 9)
+    idx := origIdx + 0
+    if (idx >= 1 && idx <= TempHistoryRecords.Length()) {
+        selMode := TempHistoryRecords[idx].Mode
+        selInfo := TempHistoryRecords[idx].Info
+    } else {
+        selMode := "", selInfo := ""
+    }
+    if (selMode = "Download" && selInfo != "" && FileExist(selInfo)) {
+        Run, explorer.exe "%selInfo%"
+    } else {
+        Gui, DlHistory:+OwnDialogs
+        MsgBox, 48, Folder Not Available, The folder does not exist or this entry was run via Custom CMD.
+    }
+return
+
+HistoryDeleteSelected:
+    Gui, DlHistory:Default
+    Gui, DlHistory:ListView, V_HistLV
+    firstSelRow := LV_GetNext(0)
+    if (firstSelRow <= 0)
+        return
+
+    idxList := ""
+    row := 0
+    Loop {
+        row := LV_GetNext(row)
+        if (!row)
+            break
+        LV_GetText(origIdx, row, 9)
+        if (origIdx != "")
+            idxList .= (idxList = "" ? "" : "`n") . (origIdx + 0)
+    }
+    Sort, idxList, N R
+    Loop, Parse, idxList, `n
+    {
+        delIdx := A_LoopField + 0
+        if (delIdx >= 1 && delIdx <= TempHistoryRecords.Length())
+            TempHistoryRecords.RemoveAt(delIdx)
+    }
+
+    Gui, DlHistory:Submit, NoHide
+    PopulateHistoryListView(Trim(V_HistSearch), V_HistModeFilter)
+
+    cnt := LV_GetCount()
+    if (cnt > 0) {
+        nextRow := (firstSelRow > cnt) ? cnt : firstSelRow
+        LV_Modify(nextRow, "Select Focus Vis")
+    }
+    UpdateHistoryActionBtns()
+return
+
+HistoryClearAll:
+    TempHistoryRecords := []
+    GuiControl, DlHistory:Choose, V_HistModeFilter, 1
+    GuiControl, DlHistory:, V_HistSearch,
+    PopulateHistoryListView("", "All")
+    UpdateHistoryActionBtns()
+return
+
+HistorySaveAndClose:
+    Gui, DlHistory:Submit, NoHide
+    newMax := RegExMatch(Trim(V_HistMaxItems), "^\d+$") ? (Trim(V_HistMaxItems) + 0) : 500
+    MaxHistoryItems := newMax
+    IniWrite, %MaxHistoryItems%, %IniFile%, Controls, MaxHistoryItems
+
+    if (MaxHistoryItems > 0 && TempHistoryRecords.Length() > MaxHistoryItems) {
+        cutCount := TempHistoryRecords.Length() - MaxHistoryItems
+        Loop, %cutCount%
+            TempHistoryRecords.RemoveAt(1)
+    }
+
+    FileDelete, %HistoryFile%
+    if (TempHistoryRecords.Length() > 0) {
+        outLines := ""
+        For _, rec in TempHistoryRecords {
+            t   := RegExReplace(rec.Time,     "[\t\r\n]+", " ")
+            m   := RegExReplace(rec.Mode,     "[\t\r\n]+", " ")
+            s   := RegExReplace(rec.Site,     "[\t\r\n]+", " ")
+            up  := RegExReplace(rec.Uploader, "[\t\r\n]+", " ")
+            ch  := RegExReplace(rec.Channel,  "[\t\r\n]+", " ")
+            ttl := RegExReplace(rec.Title,    "[\t\r\n]+", " ")
+            u   := EscapeHistoryField(rec.Url)
+            i   := EscapeHistoryField(rec.Info)
+            c   := EscapeHistoryField(rec.Cmd)
+            outLines .= t "`t" m "`t" s "`t" up "`t" ch "`t" ttl "`t" u "`t" i "`t" c "`r`n"
+        }
+        FileAppend, %outLines%, %HistoryFile%, UTF-8-RAW
+    }
+
+    Gosub, DlHistoryGuiClose
+return
+
+RemoveHistToolTip:
+    ToolTip
+return
+
+HistoryReloadFromFile:
+    Gui, DlHistory:Submit, NoHide
+    Gosub, LoadHistoryRecordsFromFile
+    PopulateHistoryListView(Trim(V_HistSearch), V_HistModeFilter)
+    UpdateHistoryActionBtns()
+    ToolTip, History reloaded.
+    SetTimer, RemoveHistToolTip, -1200
+return
+
+LoadHistoryRecordsFromFile:
+    TempHistoryRecords := []
+    if FileExist(HistoryFile) {
+        FileRead, rawHist, *P65001 %HistoryFile%
+        Loop, Parse, rawHist, `n, `r
+        {
+            if (Trim(A_LoopField) = "")
+                continue
+            cols := StrSplit(A_LoopField, "`t")
+            if (cols.Length() >= 9) {
+                isLegacy := !InStr(cols[9], "__QUOT__")
+                TempHistoryRecords.Push({ Time:     cols[1]
+                                        , Mode:     cols[2]
+                                        , Site:     cols[3]
+                                        , Uploader: cols[4]
+                                        , Channel:  cols[5]
+                                        , Title:    cols[6]
+                                        , Url:      UnescapeHistoryField(cols[7], false)
+                                        , Info:     UnescapeHistoryField(cols[8], isLegacy)
+                                        , Cmd:      UnescapeHistoryField(cols[9], isLegacy) })
+            } else if (cols.Length() = 7) {
+                isLegacy := !InStr(cols[7], "__QUOT__")
+                TempHistoryRecords.Push({ Time:     cols[1]
+                                        , Mode:     cols[2]
+                                        , Site:     cols[3]
+                                        , Uploader: ""
+                                        , Channel:  ""
+                                        , Title:    cols[4]
+                                        , Url:      UnescapeHistoryField(cols[5], false)
+                                        , Info:     UnescapeHistoryField(cols[6], isLegacy)
+                                        , Cmd:      UnescapeHistoryField(cols[7], isLegacy) })
+            } else if (cols.Length() = 6) {
+                u := UnescapeHistoryField(cols[4], false)
+                isLegacy := !InStr(cols[6], "__QUOT__")
+                TempHistoryRecords.Push({ Time:     cols[1]
+                                        , Mode:     cols[2]
+                                        , Site:     ExtractSiteFallback(u)
+                                        , Uploader: ""
+                                        , Channel:  ""
+                                        , Title:    cols[3]
+                                        , Url:      u
+                                        , Info:     UnescapeHistoryField(cols[5], isLegacy)
+                                        , Cmd:      UnescapeHistoryField(cols[6], isLegacy) })
+            } else {
+                TempHistoryRecords.Push({ Time:     cols[1]
+                                        , Mode:     cols[2]
+                                        , Site:     ExtractSiteFallback(cols[3])
+                                        , Uploader: ""
+                                        , Channel:  ""
+                                        , Title:    "(No Title)"
+                                        , Url:      cols[3]
+                                        , Info:     cols[4]
+                                        , Cmd:      cols[5] })
+            }
+        }
+    }
+return
+
+; Cancel / Esc / × ボタン：データ変更は破棄し、UI状態（ウィンドウ位置サイズ・カラム幅・並び順）は保存して閉じる
+DlHistoryGuiClose:
+DlHistoryGuiEscape:
+    CleanupGuiTooltips("DlHistory")
+    SaveHistoryUiState()
+    UnregisterZebraListView(hHistLV)
+    CleanupGuiButtons("DlHistory")
+    Gui, 1:-Disabled
+    Gui, DlHistory:Destroy
+    Gui, 1:Show
+return
+}
+
+; ==============================================================================
+; Execution History からの拡大コマンド表示サブGUI
+; ==============================================================================
+ShowCmdPreviewWindowFromHistory(initText) {
+    global
+    IsHistExpFormatted := IsHistCmdFormatted
+
+    HideAllCustomTooltips()
+    Gui, DlHistory:+Disabled
+    Gui, HistCmdExp:New, +OwnerDlHistory +Resize +MinSize500x300 +LabelHistCmdExpGui, Full Command Viewer
+    Gui, HistCmdExp:Color, 414756, 272C3A
+    Gui, HistCmdExp:Font, s13 cE9EEF4, Segoe UI
+
+    Gui, HistCmdExp:Add, Edit, vV_HistCmdExp_Box hwndH_sub_gui x15 y15 w900 h450 ReadOnly -WantReturn -Wrap HScroll, %initText%
+
+    initBtnLbl := IsHistExpFormatted ? "Single Line" : "Format"
+    AddCustomBtn("BtnHExpFormat", "x15 y475 w110 h34",  "HistCmdExpFormat",   initBtnLbl, "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1, "HistCmdExp", "s12 w600")
+    AddCustomBtn("BtnHExpCopy",   "x715 y475 w95 h34",  "HistCmdExpCopy",     "Copy",       "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1, "HistCmdExp", "s12 w600")
+    AddCustomBtn("BtnHExpClose",  "x820 y475 w95 h34",  "HistCmdExpGuiClose", "Close",      "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1, "HistCmdExp", "s12 w600")
+
+    showOpts := GetWindowShowOpts("CmdPreview", 930, 525)
+    Gui, HistCmdExp:Show, %showOpts%
+    ApplyWindowPos("HistCmdExp", "CmdPreview")
+    return
+
+HistCmdExpGuiSize:
+    If (A_EventInfo = 1)
+        return
+    editW := A_GuiWidth - 30
+    editH := A_GuiHeight - 75
+    btnY  := A_GuiHeight - 48
+    GuiControl, HistCmdExp:Move, V_HistCmdExp_Box, % "w" editW " h" editH
+    MoveCustomBtn("BtnHExpFormat", 15, btnY)
+    MoveCustomBtn("BtnHExpCopy",   A_GuiWidth - 215, btnY)
+    MoveCustomBtn("BtnHExpClose",  A_GuiWidth - 110, btnY)
+return
+
+HistCmdExpFormat:
+    Gui, HistCmdExp:Submit, NoHide
+    singleLines := RegExReplace(V_HistCmdExp_Box, "\R+(?!(?:""[^""]*yt-dlp(?:\.exe)?""|yt-dlp\b))", " ")
+    singleLines := RegExReplace(singleLines, "\R{2,}", "`r`n")
+    singleLines := Trim(singleLines, " `r`n")
+
+    If (!IsHistExpFormatted) {
+        formattedAll := ""
+        Loop, Parse, singleLines, `n, `r
+        {
+            if (Trim(A_LoopField) = "")
+                continue
+            formattedItem := FormatCliArgs(A_LoopField)
+            formattedItem := RegExReplace(formattedItem, "^((?:""[^""]*yt-dlp(?:\.exe)?""|yt-dlp))\s+(""https?://[^""]+"")", "$1`r`n$2")
+            formattedAll .= formattedItem . "`r`n`r`n"
+        }
+        GuiControl, HistCmdExp:, V_HistCmdExp_Box, % RTrim(formattedAll, "`r`n")
+        GuiControl, HistCmdExp:, BtnHExpFormat_TXT, Single Line
+        IsHistExpFormatted := true
+    } Else {
+        GuiControl, HistCmdExp:, V_HistCmdExp_Box, %singleLines%
+        GuiControl, HistCmdExp:, BtnHExpFormat_TXT, Format
+        IsHistExpFormatted := false
+    }
+    PostMessage, 0x00B1, 0, 0,, ahk_id %H_sub_gui%
+return
+
+HistCmdExpCopy:
+    Gui, HistCmdExp:Submit, NoHide
+    copyText := RegExReplace(V_HistCmdExp_Box, "\R+(?!(?:""[^""]*yt-dlp(?:\.exe)?""|yt-dlp\b))", " ")
+    copyText := RegExReplace(copyText, "\R{2,}", "`r`n")
+    Clipboard := Trim(copyText, " `r`n")
+    ToolTip, Command copied to clipboard.
+    SetTimer, RemoveHistToolTip, -1500
+return
+
+HistCmdExpGuiClose:
+HistCmdExpGuiEscape:
+    SaveWindowPos("HistCmdExp", "CmdPreview")
+    CleanupGuiButtons("HistCmdExp")
+    Gui, DlHistory:-Disabled
+    Gui, HistCmdExp:Destroy
+    Gui, DlHistory:Show
+return
+}
+
+PopulateHistoryListView(filterText := "", modeFilter := "All") {
+    global TempHistoryRecords, HistLastSortCol, HistSortDesc
+    Gui, DlHistory:Default
+    Gui, DlHistory:ListView, V_HistLV
+    LV_Delete()
+
+    total := TempHistoryRecords.Length()
+    shown := 0
+    Loop, %total% {
+        idx := total - A_Index + 1
+        rec := TempHistoryRecords[idx]
+
+        ; 1. Modeドロップダウンによる絞り込み
+        if (modeFilter != "" && modeFilter != "All" && rec.Mode != modeFilter)
+            continue
+
+        ; 2. 検索テキストによる絞り込み（コマンド文字列 rec.Cmd も検索対象に含まれる）
+        if (filterText != "") {
+            haystack := rec.Time " " rec.Mode " " rec.Site " " rec.Uploader " " rec.Channel " " rec.Title " " rec.Url " " rec.Info " " rec.Cmd
+            if !InStr(haystack, filterText)
+                continue
+        }
+
+        LV_Add("", rec.Time, rec.Mode, rec.Site, rec.Uploader, rec.Channel, rec.Title, rec.Url, rec.Info, idx)
+        shown++
+    }
+
+    ; カラムクリックで並び替え済みの場合は、再描画後もそのソート順とヘッダー矢印を再適用
+    if (HistLastSortCol > 0) {
+        sortOpt := HistSortDesc ? "SortDesc" : "Sort"
+        if (HistLastSortCol = 9)
+            sortOpt .= " Integer"
+        LV_ModifyCol(HistLastSortCol, sortOpt)
+        UpdateHistorySortHeader(HistLastSortCol, HistSortDesc)
+    }
+
+    GuiControl, DlHistory:, Lbl_HistCount, % "Showing: " shown " / " total
+}
+
+UpdateHistoryCmdPreview() {
+    global TempHistoryRecords
+    Gui, DlHistory:Default
+    Gui, DlHistory:ListView, V_HistLV
+
+    selCmds := []
+    row := 0
+    Loop {
+        row := LV_GetNext(row)
+        if (!row)
+            break
+        LV_GetText(origIdx, row, 9)
+        idx := origIdx + 0
+        if (idx >= 1 && idx <= TempHistoryRecords.Length()) {
+            c := TempHistoryRecords[idx].Cmd
+            if (c != "")
+                selCmds.Push(c)
+        }
+    }
+
+    if (selCmds.Length() = 0) {
+        GuiControl, DlHistory:, V_HistCmdPreview,
+        SetCustomBtnEnable("BtnHistCmdExpand", 0)
+        return
+    }
+
+    SetCustomBtnEnable("BtnHistCmdExpand", 1)
+    outText := ""
+    For _, c in selCmds
+        outText .= c . "`r`n"
+    GuiControl, DlHistory:, V_HistCmdPreview, % RTrim(outText, "`r`n")
+}
+
+UpdateHistoryActionBtns() {
+    global TempHistoryRecords
+    Gui, DlHistory:Default
+    Gui, DlHistory:ListView, V_HistLV
+    selCount := LV_GetCount("Selected")
+    hasSel := (selCount > 0)
+
+    hasAnyValidUrl := false
+    row := 0
+    Loop {
+        row := LV_GetNext(row)
+        if (!row)
+            break
+        LV_GetText(origIdx, row, 9)
+        idx := origIdx + 0
+        selUrl := (idx >= 1 && idx <= TempHistoryRecords.Length()) ? TempHistoryRecords[idx].Url : ""
+        if (selUrl != "" && selUrl != "(No URL)") {
+            hasAnyValidUrl := true
+            break
+        }
+    }
+
+    hasValidDir := false
+    if (selCount = 1) {
+        firstRow := LV_GetNext(0)
+        LV_GetText(origIdx, firstRow, 9)
+        idx := origIdx + 0
+        if (idx >= 1 && idx <= TempHistoryRecords.Length()) {
+            selMode := TempHistoryRecords[idx].Mode
+            selInfo := TempHistoryRecords[idx].Info
+            if (selMode = "Download" && selInfo != "" && FileExist(selInfo))
+                hasValidDir := true
+        }
+    }
+
+    SetCustomBtnEnable("BtnHistAddUrl",   hasAnyValidUrl)
+    SetCustomBtnEnable("BtnHistCopyUrl",  hasAnyValidUrl)
+    SetCustomBtnEnable("BtnHistCopyCmd",  hasSel)
+    SetCustomBtnEnable("BtnHistOpenDir",  hasValidDir)
+    SetCustomBtnEnable("BtnHistDelRow",   hasSel)
+    SetCustomBtnEnable("BtnHistClearAll", (LV_GetCount() > 0))
+    UpdateHistoryCmdPreview()
+}
+
+ExtractSiteFallback(url) {
+    if RegExMatch(url, "i)^https?://(?:www\.|m\.)?([^/:?#]+)", m)
+        return m1
+    return "-"
+}
+
+OnOpenDataFolder:
+    Run, explorer.exe "%DataDir%"
 return
 
 ; Textコントロールにマウスクリックを認識させるためのダミーラベル
@@ -1461,7 +2240,7 @@ Gui, Submit, NoHide
 If (V_tool_version = "GUI") {
 ;	FileGetTime, o, %A_ScriptFullPath%, M
 ;	FormatTime, o, %o%, yyyy-MM-dd HH:mm
-	ShowVersionWindow("gui_ver", "GAWA Downloader Version Information", A_ScriptDir . "\resources\Main.ico", "", "","v0.0.3")
+	ShowVersionWindow("gui_ver", "GAWA Downloader Version Information", A_ScriptDir . "\resources\Main.ico", "", "","v0.0.4")
 } else If (V_tool_version = "yt-dlp") {
 	exe := ResolveToolPath("yt-dlp.exe", Path_ytdlp)
 	if (exe = "") {
@@ -1495,7 +2274,7 @@ return
 
 RegisterCheckboxTooltips:
     RegisterCustomTooltip(hChkClearAffix, "Auto-Clear Both"
-        , "Clears both Prefix and Suffix fields automatically`nafter starting a download.", 315, 97, "TopRight")
+        , "Clears both Prefix and Suffix fields automatically`nafter starting a download.", 315, 97, "TopLeft")
 
     RegisterCustomTooltip(hChkSameDlPath, "Same as Download Path"
         , "Uses the same folder as Download Path for`ntemporary files (-P temp:).", 295, 97, "TopRight")
@@ -1756,7 +2535,7 @@ Fu_ProcessURLs(inputText, doParse := 1, doDedupe := 1) {
             }
 
             ; 2. YouTubeの正規化
-            ; ★修正：watch の直後を (?=[?#]) で厳密化し、youtu.be/ID/extra のような追加パスがある場合は誤改変しない
+            ;watch の直後を (?=[?#]) で厳密化し、youtu.be/ID/extra のような追加パスがある場合は誤改変しない
             if RegExMatch(CurrentLine, "i)^https?://(?:www\.|m\.|music\.)?(youtu\.be/|youtube\.com/(?:(embed/|shorts/|v/|live/)|watch(?=[?#])))([^\s&#?/]+)(.*)$", m) {
                 fragPart := ""
                 workUrl  := CurrentLine
@@ -2203,7 +2982,6 @@ prm_options:=o " " prm_dir
 prm_options_print:=Trim(RegExReplace(prm_cookies " " no_playlist " " playlist_end " " prm_deno, "\s{2,}", " ")) ;Print用
 }
 
-
 Fu_options_per_URL(){
 global
 Gui,Submit,NoHide
@@ -2218,9 +2996,9 @@ else ;その他 (リファラがセットされていれば)
 ;ファイルネーム設定
 titleExpr := (V_title_limit != "") ? "`%(title)." V_title_limit "s" : "`%(title)s"
 If(V_filename_template="Title Only"){
-	prm_filename:=console_title " --output-na-placeholder " x x " -o " x prefix . titleExpr . suffix ".`%(ext)s" x
+	outOpt := "--output-na-placeholder " x x " -o " x prefix . titleExpr . suffix ".`%(ext)s" x
 }else If(V_filename_template="Title + ID"){
-	prm_filename:=console_title " --output-na-placeholder " x x " -o " x prefix . titleExpr . "`%(id& [{}]|)s" suffix ".`%(ext)s" x
+	outOpt := "--output-na-placeholder " x x " -o " x prefix . titleExpr . "`%(id& [{}]|)s" suffix ".`%(ext)s" x
 }else If(V_filename_template="Title + Tech/Spec"){
 	; コーデック表記を分かりやすい略称へ統一する共通メタデータ置換
 	codecReplace := " --replace-in-metadata " x "video:vcodec,acodec" x " " x "\..+" x " " x x
@@ -2233,16 +3011,16 @@ If(V_filename_template="Title Only"){
 	              . " --replace-in-metadata " x "video:acodec" x " " x "^opus$" x " " x "Opus" x
 	              . " --replace-in-metadata " x "video:acodec" x " " x "^vorbis$" x " " x "Vorbis" x
 	If(isAudioExtract) {
-		prm_filename := console_title " --output-na-placeholder " x x
-		              . codecReplace
-		              . " -o " x prefix . titleExpr . " [`%(acodec)s`%(abr& {:.0f}k|)s]`%(format_id&[{}]|)s`%(id&[{}]|)s" suffix ".`%(ext)s" x
+		outOpt := "--output-na-placeholder " x x
+		        . codecReplace
+		        . " -o " x prefix . titleExpr . " [`%(acodec)s`%(abr& {:.0f}k|)s]`%(format_id&[{}]|)s`%(id&[{}]|)s" suffix ".`%(ext)s" x
 	} else {
 		specReplace := codecReplace
 		             . " --replace-in-metadata " x "video:dynamic_range" x " " x "^SDR$" x " " x x
 		             . " --replace-in-metadata " x "video:vcodec,acodec" x " " x "^none$" x " " x x
-		prm_filename := console_title " --output-na-placeholder " x x
-		              . specReplace
-		              . " -o " x prefix . titleExpr . " [`%(resolution&{}|)s`%(fps& {}fps|)s`%(dynamic_range& {}|)s`%(vcodec& {}|)s`%(acodec&+{}|)s]`%(format_id&[{}]|)s`%(id&[{}]|)s" suffix ".`%(ext)s" x
+		outOpt := "--output-na-placeholder " x x
+		        . specReplace
+		        . " -o " x prefix . titleExpr . " [`%(resolution&{}|)s`%(fps& {}fps|)s`%(dynamic_range& {}|)s`%(vcodec& {}|)s`%(acodec&+{}|)s]`%(format_id&[{}]|)s`%(id&[{}]|)s" suffix ".`%(ext)s" x
 	}
 } else If (V_filename_template = "Custom (By Site)"){
 	matchedTemplate := ""
@@ -2251,7 +3029,6 @@ If(V_filename_template="Title Only"){
 			continue
 		if RegExMatch(A_LoopField, "i)" . rule.Pattern, m) {
 			matchedTemplate := rule.Template
-			; ★ {REGEX_1} ～ {REGEX_9} を一括展開（未マッチのグループは空文字になる）
 			Loop, 9 {
 				matchedTemplate := StrReplace(matchedTemplate, "{REGEX_" A_Index "}", m%A_Index%)
 			}
@@ -2262,7 +3039,6 @@ If(V_filename_template="Title Only"){
 	if (matchedTemplate = "")
 		matchedTemplate := titleExpr . "%(id& [{}]|)s"
 
-	; ★1. {IF_AFFIX:ありの時;;なしの時} の展開（内部で | や {} も使用可能）
 	hasAffix := (prefix != "" || suffix != "")
 	while RegExMatch(matchedTemplate, "s)\{IF_AFFIX:(.*?);;(.*?)\}", m) {
 		chosen := hasAffix ? m1 : m2
@@ -2276,14 +3052,12 @@ If(V_filename_template="Title Only"){
 		matchedTemplate := StrReplace(matchedTemplate, "{LIMIT}", "")
 	}
 
-	; ★2. {PREFIX} が明示されていればその位置に展開、無ければ従来通り先頭に自動付与
 	if InStr(matchedTemplate, "{PREFIX}") {
 		matchedTemplate := StrReplace(matchedTemplate, "{PREFIX}", prefix)
 	} else {
 		matchedTemplate := prefix . matchedTemplate
 	}
 	
-	; ★3. 拡張子(.%(ext)s)の位置を整えてから、{SUFFIX} の有無で分岐
 	if (SubStr(matchedTemplate, -6) != ".%(ext)s"){
 		if InStr(matchedTemplate, "{SUFFIX}")
 			matchedTemplate := StrReplace(matchedTemplate, "{SUFFIX}", suffix) . ".%(ext)s"
@@ -2298,14 +3072,14 @@ If(V_filename_template="Title Only"){
 		matchedTemplate := bodyPart . ".%(ext)s"
 	}
 	
-	prm_filename := console_title " --output-na-placeholder " x x " -o " x matchedTemplate x
+	outOpt := "--output-na-placeholder " x x " -o " x matchedTemplate x
 }
 
-prm_options_per_URL:=referer " " prm_filename ;ダウンロード用
-prm_options_per_URL_print:=referer ;print用
+prm_filename := console_title " " outOpt
+prm_options_per_URL := referer " " prm_filename ; 実行用（タイトル進捗表示あり）
+prm_options_per_URL_clean := Trim(referer " " outOpt) ; 履歴記録用（タイトル進捗表示なし）
+prm_options_per_URL_print := referer ; print用
 }
-
-
 
 Fu_aria2c_options(){
 global
@@ -2843,7 +3617,48 @@ CreateIconBitmap(w, h, hexBg, hexFg, iconType) {
         DllCall("gdiplus\GdipSetLineJoin", "Ptr", pPen, "Int", 2) ; 2 = LineJoinRound（角を丸くする）
         DllCall("gdiplus\GdipDrawPolygon", "Ptr", pGraphics, "Ptr", pPen, "Ptr", &playPts, "Int", 3)
         DllCall("gdiplus\GdipDeletePen", "Ptr", pPen)
-    }
+    } else if (iconType = "@MENU") {
+        stroke := Max(1.4, minDim * 0.065)
+        DllCall("gdiplus\GdipCreatePen1", "UInt", argbFg, "Float", stroke, "Int", 2, "Ptr*", pPen)
+        DllCall("gdiplus\GdipSetPenStartCap", "Ptr", pPen, "Int", 2) ; 2 = LineCapRound
+        DllCall("gdiplus\GdipSetPenEndCap",   "Ptr", pPen, "Int", 2) ; 2 = LineCapRound
+
+        lineW := minDim * 0.46
+        gapY  := minDim * 0.165
+        x1    := cx - lineW / 2.0
+        x2    := cx + lineW / 2.0
+
+        ; 上・中・下の3本線を描画
+        DllCall("gdiplus\GdipDrawLine", "Ptr", pGraphics, "Ptr", pPen, "Float", x1, "Float", cy - gapY, "Float", x2, "Float", cy - gapY)
+        DllCall("gdiplus\GdipDrawLine", "Ptr", pGraphics, "Ptr", pPen, "Float", x1, "Float", cy,        "Float", x2, "Float", cy)
+        DllCall("gdiplus\GdipDrawLine", "Ptr", pGraphics, "Ptr", pPen, "Float", x1, "Float", cy + gapY, "Float", x2, "Float", cy + gapY)
+
+        DllCall("gdiplus\GdipDeletePen", "Ptr", pPen)
+    } else if (iconType = "@REFRESH") {
+        stroke := Max(1.4, minDim * 0.065)
+        r := minDim * 0.25
+        DllCall("gdiplus\GdipCreatePen1", "UInt", argbFg, "Float", stroke, "Int", 2, "Ptr*", pPen)
+        DllCall("gdiplus\GdipSetPenStartCap", "Ptr", pPen, "Int", 2) ; LineCapRound
+        DllCall("gdiplus\GdipSetPenEndCap",   "Ptr", pPen, "Int", 2) ; LineCapRound
+
+        ; 290度分の円弧を描画（右上を少し開ける）
+        DllCall("gdiplus\GdipDrawArc", "Ptr", pGraphics, "Ptr", pPen, "Float", cx - r, "Float", cy - r, "Float", r * 2, "Float", r * 2, "Float", -25.0, "Float", 295.0)
+
+        ; 矢じり（円弧の終点・右上付近）
+        pi := 3.141592653589793
+        endRad := (-90.0) * pi / 180.0
+        ax := cx + r * Cos(endRad)
+        ay := cy + r * Sin(endRad)
+        arr := r * 0.48
+
+        VarSetCapacity(refArrPts, 3 * 8, 0)
+        NumPut(ax - arr * 0.9, refArrPts, 0,  "Float"), NumPut(ay - arr * 0.65, refArrPts, 4,  "Float")
+        NumPut(ax + arr * 0.1, refArrPts, 8,  "Float"), NumPut(ay,              refArrPts, 12, "Float")
+        NumPut(ax - arr * 0.85, refArrPts, 16, "Float"), NumPut(ay + arr * 0.7,  refArrPts, 20, "Float")
+        DllCall("gdiplus\GdipDrawLines", "Ptr", pGraphics, "Ptr", pPen, "Ptr", &refArrPts, "Int", 3)
+
+        DllCall("gdiplus\GdipDeletePen", "Ptr", pPen)
+}
 
     DllCall("gdiplus\GdipCreateHBITMAPFromBitmap", "Ptr", pBitmap, "Ptr*", hBitmap, "UInt", argbBg)
     DllCall("gdiplus\GdipDeleteBrush", "Ptr", pBrush)
@@ -3206,7 +4021,7 @@ ShowVersionWindow(guiName, winTitle, iconPath, exePath := "", args := "", preset
 
 	showOpts := GetWindowShowOpts(guiName, 930, 525)
 	Gui, %guiName%:Show, %showOpts%
-	ApplyWindowPos(guiName, guiName) ; ★追加
+	ApplyWindowPos(guiName, guiName)
 	return
 
 VersionWinGuiSize:
@@ -3275,7 +4090,7 @@ ShowParamEditWindow(currentParams) {
 
 	showOpts := GetWindowShowOpts("ParamEdit", 830, 475)
 	Gui, ParamEdit:Show, %showOpts%
-	ApplyWindowPos("ParamEdit", "ParamEdit") ; ★追加
+	ApplyWindowPos("ParamEdit", "ParamEdit")
 	return
 
 ; ウィンドウサイズ変更時の自動レイアウト調整
@@ -3410,7 +4225,7 @@ ShowCmdPreviewWindow(cmdText) {
 
 	showOpts := GetWindowShowOpts("CmdPreview", 930, 525)
 	Gui, CmdPreview:Show, %showOpts%
-	ApplyWindowPos("CmdPreview", "CmdPreview") ; ★追加
+	ApplyWindowPos("CmdPreview", "CmdPreview")
 	return
 
 CmdPreviewGuiSize:
@@ -3488,16 +4303,26 @@ WM_KEYDOWN(wParam, lParam, msg, hwnd) {
     static VK_RETURN          := 0x0D
          , VK_DELETE          := 0x2E
          , VK_F2              := 0x71
+         , VK_F5              := 0x74
          , VK_A               := 0x41
          , VK_V               := 0x56
          , CB_GETDROPPEDSTATE := 0x0157
 
-    ; --- Editコントロール共通の Ctrl+A 全選択（メイン・サブGUI互換対策） ---
+    ; --- Edit / ListView 共通の Ctrl+A 全選択（メイン・サブGUI互換対策） ---
     if (wParam = VK_A && GetKeyState("Ctrl", "P") && !GetKeyState("Alt", "P") && !GetKeyState("Shift", "P")) {
         WinGetClass, ctrlClass, ahk_id %hwnd%
         if (ctrlClass = "Edit") {
             PostMessage, 0x00B1, 0, -1,, ahk_id %hwnd% ; EM_SETSEL (全選択)
             return 0
+        } else if (ctrlClass = "SysListView32") {
+            Gui, DlHistory:+LastFoundExist
+            if (WinExist() && WinActive("ahk_id " WinExist())) {
+                Gui, DlHistory:Default
+                Gui, DlHistory:ListView, V_HistLV
+                LV_Modify(0, "Select")
+                UpdateHistoryActionBtns()
+                return 0
+            }
         }
     }
 
@@ -3589,6 +4414,27 @@ WM_KEYDOWN(wParam, lParam, msg, hwnd) {
                     return 0
                 }
             }
+        }
+    }
+
+    ; --- Download History の ListView 上での Delete キー個別削除 ---
+    if (wParam = VK_DELETE) {
+        Gui, DlHistory:+LastFoundExist
+        if (WinExist() && WinActive("ahk_id " WinExist())) {
+            WinGetClass, ctrlClass, ahk_id %hwnd%
+            if (ctrlClass = "SysListView32") {
+                SetTimer, HistoryDeleteSelected, -1
+                return 0
+            }
+        }
+    }
+
+    ; --- Download History の F5 リロード ---
+    if (wParam = VK_F5) {
+        Gui, DlHistory:+LastFoundExist
+        if (WinExist() && WinActive("ahk_id " WinExist())) {
+            SetTimer, HistoryReloadFromFile, -1
+            return 0
         }
     }
 
@@ -4295,35 +5141,33 @@ ShowSiteRulesWindow() {
     Gui, SiteRules:Font, s11 cE9EEF4, Segoe UI
 
     ; ルール一覧 (ListView)
-    Gui, SiteRules:Add, ListView, vV_RulesLV gOnRuleSelect x15 y15 w820 h200 Checked Grid -Multi AltSubmit NoSort Background272C3A cF3F8FE, Active`nURL Pattern (RegEx)`nFilename Template`nNote
-    LV_ModifyCol(1, 55)
-    LV_ModifyCol(2, 260)
-    LV_ModifyCol(3, 290)
-    LV_ModifyCol(4, 190)
+    Gui, SiteRules:Add, ListView, vV_RulesLV hwndhRulesLV gOnRuleSelect x15 y15 w820 h200 Checked -Multi AltSubmit NoSort Background434958 cF3F8FE, Active`nURL Pattern (RegEx)`nFilename Template`nNote
+    RegisterZebraListView(hRulesLV)
+    LoadListViewColWidths("SiteRules", "V_RulesLV", "SiteRules", [55, 260, 290, 190])
 
     For idx, r in SiteRulesList {
         chk := r.Enabled ? "Check" : ""
         LV_Add(chk, "", r.Pattern, r.Template, r.Note)
     }
 
-    ; 編集フォーム（URL Patternをw305に拡大、Noteをw190に調整）
+    ; 編集フォーム（2 : 3 : 1 の比率：w267 / w400 / w133）
     Gui, SiteRules:Font, s10 bold cE8F3FD
     Gui, SiteRules:Add, Text, vLbl_RulePat x15 y230, URL Pattern (RegEx) - Double-click a row to edit:
-    Gui, SiteRules:Add, Text, vLbl_RuleTpl x330 y230, Output Template (use {LIMIT} for Title Limit):
-    Gui, SiteRules:Add, Text, vLbl_RuleNte x645 y230, Note:
+    Gui, SiteRules:Add, Text, vLbl_RuleTpl x292 y230, Output Template (use {LIMIT} for Title Limit):
+    Gui, SiteRules:Add, Text, vLbl_RuleNte x702 y230, Note:
 
     Gui, SiteRules:Font, s11 normal cF3F8FE
-    Gui, SiteRules:Add, Edit, vV_RulePattern gOnRuleTestUpdate x15 y252 w305 h26
-    Gui, SiteRules:Add, Edit, vV_RuleTemplate gOnRuleTestUpdate x330 y252 w305 h26
-    Gui, SiteRules:Add, Edit, vV_RuleNote x645 y252 w190 h26
+    Gui, SiteRules:Add, Edit, vV_RulePattern gOnRuleTestUpdate x15 y252 w267 h26
+    Gui, SiteRules:Add, Edit, vV_RuleTemplate gOnRuleTestUpdate x292 y252 w400 h26
+    Gui, SiteRules:Add, Edit, vV_RuleNote x702 y252 w133 h26
 
-    ; 操作ボタン（Add と Update を分離）
+    ; 操作ボタン（Insert Tag ▾ も Output Template 右端に揃える: 702 - 110 = 592）
     AddCustomBtn("BtnRuleAdd",    "x15 y288 w70 h28",  "RuleAdd",       "Add",          "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1, "SiteRules", "s11 w600")
     AddCustomBtn("BtnRuleUpdate", "x93 y288 w80 h28",  "RuleUpdate",    "Update",       "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1, "SiteRules", "s11 w600")
     AddCustomBtn("BtnRuleDel",    "x181 y288 w75 h28", "RuleDelete",    "Delete",       "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1, "SiteRules", "s11 w600")
     AddCustomBtn("BtnRuleUp",     "x268 y288 w38 h28", "RuleMoveUp",    "↑",            "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1, "SiteRules", "s11 w600")
     AddCustomBtn("BtnRuleDown",   "x311 y288 w38 h28", "RuleMoveDown",  "↓",            "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1, "SiteRules", "s11 w600")
-    AddCustomBtn("BtnRuleTags",   "x530 y288 w105 h28","RuleInsertTag", "Insert Tag ▾", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1, "SiteRules", "s11 w600")
+    AddCustomBtn("BtnRuleTags",   "x592 y288 w105 h28","RuleInsertTag", "Insert Tag ▾", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1, "SiteRules", "s11 w600")
 
     ; 初期状態は行未選択のため Update と Delete を無効化
     SetCustomBtnEnable("BtnRuleUpdate", 0)
@@ -4349,7 +5193,7 @@ ShowSiteRulesWindow() {
 
     showOpts := GetWindowShowOpts("SiteRules", 850, 458)
     Gui, SiteRules:Show, %showOpts%
-    ApplyWindowPos("SiteRules", "SiteRules") ; ★追加
+    ApplyWindowPos("SiteRules", "SiteRules")
     return
 
 ; リアルタイムテスト更新サブルーチン
@@ -4454,12 +5298,6 @@ SiteRulesGuiSize:
     lvH := A_GuiHeight - 258
     GuiControl, SiteRules:Move, V_RulesLV, % "w" lvW " h" lvH
 
-    Gui, SiteRules:Default
-    Gui, SiteRules:ListView, V_RulesLV
-    tplColW := lvW - (55 + 260 + 190 + 25) ; Active(55) + Pattern(260) + Note(190) + 余白
-    if (tplColW > 120)
-        LV_ModifyCol(3, tplColW)
-
     lblY      := A_GuiHeight - 228
     editY     := A_GuiHeight - 206
     subBtnY   := A_GuiHeight - 170
@@ -4468,17 +5306,23 @@ SiteRulesGuiSize:
     testPrevY := A_GuiHeight - 80
     mainBtnY  := A_GuiHeight - 50
 
-    ; Note欄(幅190) + 右余白15 = 205
-    noteX := A_GuiWidth - 205
-    tplW  := noteX - 330 - 10
+    ; 3つの入力欄の合計利用可能幅（ウィンドウ幅 - 左右余白30 - 欄同士の隙間20）
+    availEditW := A_GuiWidth - 50
+    ; 2 : 3 : 1 の比率で比例配分
+    patW  := Round(availEditW * (2 / 6))
+    tplW  := Round(availEditW * (3 / 6))
+    noteW := availEditW - patW - tplW
 
-    GuiControl, SiteRules:MoveDraw, Lbl_RulePat, % "y" lblY
-    GuiControl, SiteRules:MoveDraw, Lbl_RuleTpl, % "x330 y" lblY
-    GuiControl, SiteRules:MoveDraw, Lbl_RuleNte, % "x" noteX " y" lblY
+    tplX  := 15 + patW + 10
+    noteX := tplX + tplW + 10
 
-    GuiControl, SiteRules:MoveDraw, V_RulePattern,  % "y" editY " w305"
-    GuiControl, SiteRules:MoveDraw, V_RuleTemplate, % "x330 y" editY " w" tplW
-    GuiControl, SiteRules:MoveDraw, V_RuleNote,     % "x" noteX " y" editY " w190"
+    GuiControl, SiteRules:MoveDraw, Lbl_RulePat, % "x15 y" lblY " w" patW
+    GuiControl, SiteRules:MoveDraw, Lbl_RuleTpl, % "x" tplX " y" lblY " w" tplW
+    GuiControl, SiteRules:MoveDraw, Lbl_RuleNte, % "x" noteX " y" lblY " w" noteW
+
+    GuiControl, SiteRules:MoveDraw, V_RulePattern,  % "x15 y" editY " w" patW
+    GuiControl, SiteRules:MoveDraw, V_RuleTemplate, % "x" tplX " y" editY " w" tplW
+    GuiControl, SiteRules:MoveDraw, V_RuleNote,     % "x" noteX " y" editY " w" noteW
 
     MoveCustomBtn("BtnRuleAdd",    15,  subBtnY)
     MoveCustomBtn("BtnRuleUpdate", 93,  subBtnY)
@@ -4486,7 +5330,6 @@ SiteRulesGuiSize:
     MoveCustomBtn("BtnRuleUp",     268, subBtnY)
     MoveCustomBtn("BtnRuleDown",   311, subBtnY)
     MoveCustomBtn("BtnRuleTags",   noteX - 110, subBtnY)
-
 
     GuiControl, SiteRules:MoveDraw, Lbl_RuleTestUrl,     % "y" (testUrlY + 3)
     GuiControl, SiteRules:MoveDraw, V_RuleTestUrl,       % "y" testUrlY " w" (A_GuiWidth - 100)
@@ -4688,8 +5531,10 @@ return
 
 SiteRulesGuiClose:
 SiteRulesGuiEscape:
+    SaveListViewColWidths(hRulesLV, "SiteRules", 4)
+    UnregisterZebraListView(hRulesLV)
     SaveWindowPos("SiteRules", "SiteRules")
-    CleanupGuiButtons("SiteRules") ; 
+    CleanupGuiButtons("SiteRules")
     Gui, 1:-Disabled
     Gui, SiteRules:Destroy
     Gui, 1:Show
@@ -4759,30 +5604,28 @@ ShowAria2ExcludeWindow() {
     HideAllCustomTooltips()
     Gui, 1:+Disabled
     CurrentAria2EditRow := 0
-    Gui, Aria2Ex:New, +Owner1 +Resize +MinSize520x410 +LabelAria2ExGui +Delimiter`n, aria2c Excluded Sites (Auto Mode)
+    Gui, Aria2Ex:New, +Owner1 +Resize +MinSize540x410 +LabelAria2ExGui +Delimiter`n, aria2c Excluded Sites (Auto Mode)
     Gui, Aria2Ex:Color, 414756, 272C3A
     Gui, Aria2Ex:Font, s11 cE9EEF4, Segoe UI
 
-    ; 除外リスト (ListView) ※ +Delimiter`n に合わせてヘッダーも `n 区切り
-    Gui, Aria2Ex:Add, ListView, vV_Aria2LV gOnAria2Select x15 y15 w540 h190 Checked Grid -Multi AltSubmit NoSort Background272C3A cF3F8FE, Active`nURL Pattern (RegEx)`nNote
-    LV_ModifyCol(1, 55)
-    LV_ModifyCol(2, 275) ; ← 310 から 275 に変更（下部の編集欄の境界と一致）
-    LV_ModifyCol(3, 190) ; ← 150 から 190 に変更（Noteが見切れなくなる）
-
+    ; 除外リスト (ListView) ※初期ウィンドウ幅 640 に合わせて w610 に拡張
+    Gui, Aria2Ex:Add, ListView, vV_Aria2LV hwndhAria2LV gOnAria2Select x15 y15 w610 h190 Checked -Multi AltSubmit NoSort Background434958 cF3F8FE, Active`nURL Pattern (RegEx)`nNote
+    RegisterZebraListView(hAria2LV)
+    LoadListViewColWidths("Aria2Ex", "V_Aria2LV", "Aria2Ex", [55, 315, 220])
 
     For idx, item in Aria2ExcludeList {
         chk := item.Enabled ? "Check" : ""
         LV_Add(chk, "", item.Pattern, item.Note)
     }
 
-    ; 編集フォーム（入力変更時にリアルタイムテスト更新）
+    ; 編集フォーム（URL Pattern w360 : Note w240 ＝ 1.5 : 1、Noteは固定幅）
     Gui, Aria2Ex:Font, s10 bold cE8F3FD
     Gui, Aria2Ex:Add, Text, vLbl_Aria2Pat x15 y220, URL Pattern (RegEx) - Double-click a row to edit:
-    Gui, Aria2Ex:Add, Text, vLbl_Aria2Nte x345 y220, Note:
+    Gui, Aria2Ex:Add, Text, vLbl_Aria2Nte x385 y220, Note:
 
     Gui, Aria2Ex:Font, s11 normal cF3F8FE
-    Gui, Aria2Ex:Add, Edit, vV_Aria2Pattern gOnAria2TestUpdate x15 y242 w320 h26
-    Gui, Aria2Ex:Add, Edit, vV_Aria2Note x345 y242 w210 h26
+    Gui, Aria2Ex:Add, Edit, vV_Aria2Pattern gOnAria2TestUpdate x15 y242 w360 h26
+    Gui, Aria2Ex:Add, Edit, vV_Aria2Note x385 y242 w240 h26
 
     ; 操作ボタン（Add / Update / Delete / ↑ / ↓）
     Gui, Aria2Ex:Font, bold s11,Segoe UI
@@ -4795,27 +5638,27 @@ ShowAria2ExcludeWindow() {
     SetCustomBtnEnable("BtnAria2Update", 0)
     SetCustomBtnEnable("BtnAria2Del", 0)
 
-    ; ★RegEx テストエリア（ComboBox化：プルダウン選択＋手入力の両対応）
+    ; ★RegEx テストエリア（ComboBox幅もウィンドウ幅 640 に合わせて w540 に拡張）
     Gui, Aria2Ex:Font, s10 bold cE8F3FD
     Gui, Aria2Ex:Add, Text, vLbl_Aria2TestUrl x15 y320, Test URL:
     Gui, Aria2Ex:Font, s11 normal cF3F8FE
-    Gui, Aria2Ex:Add, ComboBox, vV_Aria2TestUrl hwndhCb_Aria2Test gOnAria2TestUpdate x85 y315 w470, %comboItems%
+    Gui, Aria2Ex:Add, ComboBox, vV_Aria2TestUrl hwndhCb_Aria2Test gOnAria2TestUpdate x85 y315 w540, %comboItems%
     if (comboItems != "")
         GuiControl, Aria2Ex:Choose, V_Aria2TestUrl, 1
     SetComboCueBanner(hCb_Aria2Test, "Select a URL from main window or paste a sample URL to test...")
 
     Gui, Aria2Ex:Font, s9 bold cA5E7A5
-    Gui, Aria2Ex:Add, Text, vLbl_Aria2TestStatus x15 y348 w540 h20,
+    Gui, Aria2Ex:Add, Text, vLbl_Aria2TestStatus x15 y348 w610 h20,
 
-    ; 保存 / キャンセルボタン
+    ; 保存 / キャンセルボタン（右端揃え: 640 - 215 = 425 / 640 - 110 = 530）
     Gui, Aria2Ex:Font, bold s13
-    AddCustomBtn("BtnAria2Save",   "x355 y380 w95 h34",  "Aria2SaveAll",    "Save",   "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1, "Aria2Ex", "s12 w600")
-    AddCustomBtn("BtnAria2Cancel", "x460 y380 w95 h34",  "Aria2ExGuiClose", "Cancel", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1, "Aria2Ex", "s12 w600")
+    AddCustomBtn("BtnAria2Save",   "x425 y380 w95 h34",  "Aria2SaveAll",    "Save",   "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1, "Aria2Ex", "s12 w600")
+    AddCustomBtn("BtnAria2Cancel", "x530 y380 w95 h34",  "Aria2ExGuiClose", "Cancel", "808AA2", "FCFFF9", "8D96AC", "FCFFF8", "747D92", "E1E4DF", "565C6F", "969C9D", 1, 1, "Aria2Ex", "s12 w600")
 
-    showOpts := GetWindowShowOpts("Aria2Ex", 570, 430)
+    showOpts := GetWindowShowOpts("Aria2Ex", 640, 430)
     Gui, Aria2Ex:Show, %showOpts%
     ApplyWindowPos("Aria2Ex", "Aria2Ex")
-    Gosub, OnAria2TestUpdate  ; ← 元のコードにあった初回テスト更新も戻すと親切です
+    Gosub, OnAria2TestUpdate
     return
 
 
@@ -4867,14 +5710,6 @@ Aria2ExGuiSize:
     lvH := A_GuiHeight - 240
     GuiControl, Aria2Ex:Move, V_Aria2LV, % "w" lvW " h" lvH
 
-    Gui, Aria2Ex:Default
-    Gui, Aria2Ex:ListView, V_Aria2LV
-    LV_ModifyCol(3, 190) ; ← Noteカラムの幅を190で固定
-    patColW := lvW - (55 + 190 + 20) ; ← 残りの幅をすべてURL Patternに割り当て
-    if (patColW > 150)
-        LV_ModifyCol(2, patColW)
-
-
     lblY      := A_GuiHeight - 210
     editY     := A_GuiHeight - 188
     subBtnY   := A_GuiHeight - 152
@@ -4882,14 +5717,14 @@ Aria2ExGuiSize:
     testStatY := A_GuiHeight - 80
     mainBtnY  := A_GuiHeight - 50
 
-    noteX := A_GuiWidth - 225
+    noteX := A_GuiWidth - 255
     patW  := noteX - 15 - 10
 
-GuiControl, Aria2Ex:MoveDraw, Lbl_Aria2Pat, % "y" lblY
-GuiControl, Aria2Ex:MoveDraw, Lbl_Aria2Nte, % "x" noteX " y" lblY
+    GuiControl, Aria2Ex:MoveDraw, Lbl_Aria2Pat, % "y" lblY
+    GuiControl, Aria2Ex:MoveDraw, Lbl_Aria2Nte, % "x" noteX " y" lblY
 
-GuiControl, Aria2Ex:MoveDraw, V_Aria2Pattern, % "y" editY " w" patW
-GuiControl, Aria2Ex:MoveDraw, V_Aria2Note,    % "x" noteX " y" editY
+    GuiControl, Aria2Ex:MoveDraw, V_Aria2Pattern, % "y" editY " w" patW
+    GuiControl, Aria2Ex:MoveDraw, V_Aria2Note,    % "x" noteX " y" editY " w240"
 
     MoveCustomBtn("BtnAria2Add",    15,  subBtnY)
     MoveCustomBtn("BtnAria2Update", 93,  subBtnY)
@@ -5039,8 +5874,10 @@ return
 
 Aria2ExGuiClose:
 Aria2ExGuiEscape:
+    SaveListViewColWidths(hAria2LV, "Aria2Ex", 3)
+    UnregisterZebraListView(hAria2LV)
     SaveWindowPos("Aria2Ex", "Aria2Ex")
-    CleanupGuiButtons("Aria2Ex") ; 
+    CleanupGuiButtons("Aria2Ex")
     Gui, 1:-Disabled
     Gui, Aria2Ex:Destroy
     Gui, 1:Show
@@ -5255,10 +6092,9 @@ ShowSortOrderWindow() {
     Gui, SortOrder:Add, Text, vLbl_SortDesc x15 y12 w490, Higher items have higher priority in yt-dlp (-S):
 
     Gui, SortOrder:Font, s11 normal cF3F8FE, Segoe UI
-    Gui, SortOrder:Add, ListView, vV_SortLV gOnSortOrderSelect x15 y36 w490 h265 Grid -Multi AltSubmit NoSort Background272C3A cF3F8FE, Priority`nParameter`nCurrent Value
-    LV_ModifyCol(1, 60)
-    LV_ModifyCol(2, 200)
-    LV_ModifyCol(3, 205)
+    Gui, SortOrder:Add, ListView, vV_SortLV hwndhSortLV gOnSortOrderSelect x15 y36 w490 h265 -Multi AltSubmit NoSort Background434958 cF3F8FE, Priority`nParameter`nCurrent Value
+    RegisterZebraListView(hSortLV)
+    LoadListViewColWidths("SortOrder", "V_SortLV", "SortOrder_Order", [60, 200, 205])
 
     Gui, 1:Submit, NoHide
     For idx, item in SortOrderList {
@@ -5281,9 +6117,9 @@ ShowSortOrderWindow() {
     Gui, SortOrder:Add, Text, vLbl_PresetDesc x15 y350 w490, Saved Custom Presets (My Presets):
 
     Gui, SortOrder:Font, s10 normal cF3F8FE, Segoe UI
-    Gui, SortOrder:Add, ListView, vV_PresetLV gOnPresetListSelect x15 y372 w490 h130 Grid -Multi AltSubmit NoSort Background272C3A cF3F8FE, Preset Name`nSaved Values
-    LV_ModifyCol(1, 175)
-    LV_ModifyCol(2, 290)
+    Gui, SortOrder:Add, ListView, vV_PresetLV hwndhPresetLV gOnPresetListSelect x15 y372 w490 h130 -Multi AltSubmit NoSort Background434958 cF3F8FE, Preset Name`nSaved Values
+    RegisterZebraListView(hPresetLV)
+    LoadListViewColWidths("SortOrder", "V_PresetLV", "SortOrder_Presets", [175, 290])
 
     For _, up in TempSortPresets {
         dispVal := (up.Values != "") ? up.Values : "(Order only)"
@@ -5312,7 +6148,7 @@ ShowSortOrderWindow() {
     ; 最初のフレームでの描画残像を防ぐため、非表示状態でレイアウト確定させてから表示する
     showOpts := GetWindowShowOpts("SortOrder", 520, 604)
     Gui, SortOrder:Show, %showOpts% Hide
-    ApplyWindowPos("SortOrder", "SortOrder") ; ★追加（Showの前に適用すると描画チラつきゼロ）
+    ApplyWindowPos("SortOrder", "SortOrder")
     Gui, SortOrder:Show
     return
 SortOrderGuiSize:
@@ -5320,7 +6156,6 @@ SortOrderGuiSize:
         return
 
     lvW := A_GuiWidth - 30
-    ; 初期高さ604からの差分を上下のListViewに6:4で配分
     extraH  := A_GuiHeight - 604
     sortLvH := 265 + Round(extraH * 0.6)
     preLvH  := 130 + (extraH - Round(extraH * 0.6))
@@ -5335,17 +6170,6 @@ SortOrderGuiSize:
     GuiControl, SortOrder:MoveDraw, V_SortLV,       % "w" lvW " h" sortLvH
     GuiControl, SortOrder:MoveDraw, Lbl_PresetDesc, % "y" preLblY " w" lvW
     GuiControl, SortOrder:MoveDraw, V_PresetLV,     % "y" preLvY " w" lvW " h" preLvH
-
-    Gui, SortOrder:Default
-    Gui, SortOrder:ListView, V_SortLV
-    valColW := lvW - (60 + 200 + 25)
-    if (valColW > 80)
-        LV_ModifyCol(3, valColW)
-
-    Gui, SortOrder:ListView, V_PresetLV
-    preColW := lvW - (175 + 25)
-    if (preColW > 100)
-        LV_ModifyCol(2, preColW)
 
     ; 上段ボタン
     MoveCustomBtn("BtnSortUp",      15, sortBtnY)
@@ -5564,10 +6388,14 @@ return
 
 SortOrderGuiClose:
 SortOrderGuiEscape:
-    if (HasInitialSortValues) { ; 初期状態が空欄でも確実に元に戻す
+    if (HasInitialSortValues) {
         ApplySortValuesFromStr(InitialSortValuesStr)
         HasInitialSortValues := false
     }
+    SaveListViewColWidths(hSortLV,   "SortOrder_Order",   3)
+    SaveListViewColWidths(hPresetLV, "SortOrder_Presets", 2)
+    UnregisterZebraListView(hSortLV)
+    UnregisterZebraListView(hPresetLV)
     SaveWindowPos("SortOrder", "SortOrder")
     CleanupGuiButtons("SortOrder")
     Gui, 1:-Disabled
@@ -6070,9 +6898,9 @@ ShowManageTextPresetsWindow(targetType, ctrlVar) {
     Gui, ManageTxtPresets:Color, 414756, 272C3A
     Gui, ManageTxtPresets:Font, s11 cE9EEF4, Segoe UI
 
-    Gui, ManageTxtPresets:Add, ListView, vV_TxtPresetLV gOnTxtPresetSelect x15 y15 w580 h185 Grid -Multi AltSubmit NoSort Background272C3A cF3F8FE, Preset Name`nValue / Arguments
-    LV_ModifyCol(1, 200)
-    LV_ModifyCol(2, 355)
+    Gui, ManageTxtPresets:Add, ListView, vV_TxtPresetLV hwndhTxtPresetLV gOnTxtPresetSelect x15 y15 w580 h185 -Multi AltSubmit NoSort Background434958 cF3F8FE, Preset Name`nValue / Arguments
+    RegisterZebraListView(hTxtPresetLV)
+    LoadListViewColWidths("ManageTxtPresets", "V_TxtPresetLV", "ManageTxtPresets_" targetType, [200, 355])
 
     For _, item in TempTextPresets
         LV_Add("", item.Name, item.Value)
@@ -6115,12 +6943,6 @@ ManageTxtPresetsGuiSize:
     lvW := A_GuiWidth - 30
     lvH := A_GuiHeight - 179
     GuiControl, ManageTxtPresets:Move, V_TxtPresetLV, % "w" lvW " h" lvH
-
-    Gui, ManageTxtPresets:Default
-    Gui, ManageTxtPresets:ListView, V_TxtPresetLV
-    valColW := lvW - 225
-    if (valColW > 120)
-        LV_ModifyCol(2, valColW)
 
     lblY     := A_GuiHeight - 152
     editY    := A_GuiHeight - 130
@@ -6341,7 +7163,9 @@ return
 
 ManageTxtPresetsGuiClose:
 ManageTxtPresetsGuiEscape:
+    SaveListViewColWidths(hTxtPresetLV, "ManageTxtPresets_" ManageTargetType, 2)
     SaveWindowPos("ManageTxtPresets", "ManageTxtPresets_" ManageTargetType)
+    UnregisterZebraListView(hTxtPresetLV)
     CleanupGuiButtons("ManageTxtPresets")
     Gui, 1:-Disabled
     Gui, ManageTxtPresets:Destroy
@@ -7013,7 +7837,17 @@ Fu_IsAudioOnlyFormat(fmtStr) {
 	return true
 }
 
-
+UpdateHistorySortHeader(sortCol, isDesc) {
+    static BaseHeaders := ["Date / Time", "Mode", "Site", "Uploader", "Channel", "Video Title", "URL", "Folder / Custom Args", "No."]
+    Gui, DlHistory:Default
+    Gui, DlHistory:ListView, V_HistLV
+    Loop, 9 {
+        title := BaseHeaders[A_Index]
+        if (A_Index = sortCol)
+            title .= isDesc ? " ▼" : " ▲"
+        LV_ModifyCol(A_Index, "", title)
+    }
+}
 
 ; ==============================================================================
 ; 数値専用ComboBox（半角数字のみ許可＋フォーカス喪失時サニタイズ）
@@ -7074,9 +7908,6 @@ WM_COMMAND_Numeric(wParam, lParam, msg, hwnd) {
 }
 
 ; ==============================================================================
-; ウィンドウ位置・サイズの保存関数（高DPIスケーリング対応版）
-; ==============================================================================
-; ==============================================================================
 ; ウィンドウ位置・サイズの保存関数（物理ピクセル・マルチモニター完全対応版）
 ; ==============================================================================
 SaveWindowPos(guiName, sectionKey) {
@@ -7103,6 +7934,143 @@ SaveWindowPos(guiName, sectionKey) {
     ; "PHYS" プレフィックスを付けて、旧バージョンの論理サイズデータと区別する
     if (w > 100 && h > 100) {
         IniWrite, PHYS|%x%|%y%|%w%|%h%, %IniFile%, WindowPos, %sectionKey%
+    }
+}
+
+; ==============================================================================
+; ListView カラム幅の保存・復元共通関数
+; ==============================================================================
+SaveListViewColWidths(hwndLV, sectionKey, colCount) {
+    global IniFile
+    if (!hwndLV)
+        return
+    colWStr := ""
+    Loop, %colCount% {
+        ; LVM_GETCOLUMNWIDTH = 0x101D
+        w := DllCall("SendMessage", "Ptr", hwndLV, "UInt", 0x101D, "Ptr", A_Index - 1, "Ptr", 0, "Int")
+        if (w <= 0)
+            w := 50
+        colWStr .= (colWStr = "" ? "" : "|") . w
+    }
+    IniWrite, %colWStr%, %IniFile%, ColumnWidths, %sectionKey%
+}
+
+LoadListViewColWidths(guiName, lvVar, sectionKey, defaultWidths) {
+    global IniFile
+    Gui, %guiName%:Default
+    Gui, %guiName%:ListView, %lvVar%
+    IniRead, savedStr, %IniFile%, ColumnWidths, %sectionKey%, ERROR
+    savedCols := (savedStr != "ERROR" && savedStr != "") ? StrSplit(savedStr, "|") : []
+    useSaved := (savedCols.Length() >= defaultWidths.Length())
+    For idx, defW in defaultWidths {
+        w := (useSaved && savedCols[idx] != "" && (savedCols[idx] + 0) >= 10) ? (savedCols[idx] + 0) : defW
+        LV_ModifyCol(idx, w)
+    }
+}
+
+SaveHistoryUiState() {
+    global IniFile, hHistLV, HistLastSortCol, HistSortDesc
+    Gui, DlHistory:Default
+    Gui, DlHistory:ListView, V_HistLV
+
+    ; 1. カラム幅を保存（9列分）
+    colWStr := ""
+    Loop, 9 {
+        SendMessage, 0x101D, % (A_Index - 1), 0, SysListView321, A ; LVM_GETCOLUMNWIDTH
+        colWStr .= (colWStr = "" ? "" : "|") . ErrorLevel
+    }
+    IniWrite, %colWStr%, %IniFile%, HistoryUI, ColWidths
+
+    ; 2. カラムの並び順を保存（9列分）
+    VarSetCapacity(ordArr, 36, 0)
+    if DllCall("SendMessage", "Ptr", hHistLV, "UInt", 0x103B, "Ptr", 9, "Ptr", &ordArr) {
+        colOrdStr := ""
+        Loop, 9 {
+            colOrdStr .= (colOrdStr = "" ? "" : "|") . NumGet(ordArr, (A_Index - 1) * 4, "Int")
+        }
+        IniWrite, %colOrdStr%, %IniFile%, HistoryUI, ColOrder
+    }
+
+    ; 3. ソート状態（列番号・昇順/降順）を保存
+    IniWrite, %HistLastSortCol%, %IniFile%, HistoryUI, SortCol
+    IniWrite, % (HistSortDesc ? 1 : 0), %IniFile%, HistoryUI, SortDesc
+
+    ; 4. ウィンドウ位置・サイズを保存
+    SaveWindowPos("DlHistory", "DlHistory")
+}
+
+; --- スクリプト末尾の関数群 ---
+WM_NOTIFY_HistLV(wParam, lParam) {
+    global hHistLV
+    hwndFrom := NumGet(lParam + 0, 0, "Ptr")
+    code     := NumGet(lParam + 0, A_PtrSize * 2, "Int")
+    ; NM_CUSTOMDRAW (-12) かつ 対象が Download History の ListView
+    if (hwndFrom = hHistLV && code = -12) {
+        drawStage := NumGet(lParam + 0, A_PtrSize * 3, "UInt")
+        if (drawStage = 0x1) ; CDDS_PREPAINT
+            return 0x20      ; CDRF_NOTIFYITEMDRAW
+        if (drawStage = 0x10001) { ; CDDS_ITEMPREPAINT
+            rowIdx := NumGet(lParam + 0, (A_PtrSize = 8) ? 56 : 36, "UPtr")
+            ; 奇数行を少し明るいダークグレー (#2E3444 -> BGR: 0x44342E) にする
+            if (Mod(rowIdx, 2) = 1) {
+                offBg := (A_PtrSize = 8) ? 84 : 52
+                NumPut(0x44342E, lParam + 0, offBg, "UInt")
+            }
+            return 0x0 ; CDRF_DODEFAULT
+        }
+    }
+}
+
+; ==============================================================================
+; ListView 汎用2色交互背景（ゼブラ表示）登録・描画関数
+; ==============================================================================
+RegisterZebraListView(hwnd) {
+    global ZebraListViewMap
+    if (!IsObject(ZebraListViewMap))
+        ZebraListViewMap := {}
+    if (!hwnd)
+        return
+    ZebraListViewMap[hwnd + 0] := true
+    OnMessage(0x004E, "WM_NOTIFY_ZebraLV")
+}
+
+UnregisterZebraListView(hwnd) {
+    global ZebraListViewMap
+    if (!IsObject(ZebraListViewMap))
+        return
+    key := hwnd + 0
+    if (key && ZebraListViewMap.HasKey(key))
+        ZebraListViewMap.Delete(key)
+
+    hasAny := false
+    For k, v in ZebraListViewMap {
+        hasAny := true
+        break
+    }
+    if (!hasAny)
+        OnMessage(0x004E, "WM_NOTIFY_ZebraLV", 0)
+}
+
+WM_NOTIFY_ZebraLV(wParam, lParam) {
+    global ZebraListViewMap
+    if (!IsObject(ZebraListViewMap))
+        return
+    hwndFrom := NumGet(lParam + 0, 0, "Ptr") + 0
+    code     := NumGet(lParam + 0, A_PtrSize * 2, "Int")
+    ; NM_CUSTOMDRAW (-12) かつ 登録済みの ListView
+    if (ZebraListViewMap.HasKey(hwndFrom) && code = -12) {
+        drawStage := NumGet(lParam + 0, A_PtrSize * 3, "UInt")
+        if (drawStage = 0x1) ; CDDS_PREPAINT
+            return 0x20      ; CDRF_NOTIFYITEMDRAW
+        if (drawStage = 0x10001) { ; CDDS_ITEMPREPAINT
+            rowIdx := NumGet(lParam + 0, (A_PtrSize = 8) ? 56 : 36, "UPtr")
+            ; 奇数行を少し暗いダークグレー (#2E3444 -> BGR: 0x44342E) にする
+            if (Mod(rowIdx, 2) = 1) {
+                offBg := (A_PtrSize = 8) ? 84 : 52
+                NumPut(0x44342E, lParam + 0, offBg, "UInt")
+            }
+            return 0x0 ; CDRF_DODEFAULT
+        }
     }
 }
 
@@ -7268,7 +8236,6 @@ GetAllFieldsConfig() {
     return "--config-location """ confPath """"
 }
 
-
 ; ==============================================================================
 ; Video Info「Edit ▼」メニュー表示ハンドラ
 ; ==============================================================================
@@ -7335,7 +8302,7 @@ ShowFieldsConfigEditor(mode) {
 
     showOpts := GetWindowShowOpts("FieldsEdit", 880, 535)
     Gui, FieldsEdit:Show, %showOpts%
-    ApplyWindowPos("FieldsEdit", "FieldsEdit") ; ★追加
+    ApplyWindowPos("FieldsEdit", "FieldsEdit")
     return
 
 FieldsEditGuiSize:
@@ -7648,19 +8615,31 @@ GetWindowsDownloadsDir() {
 }
 
 ; ==============================================================================
-; 指定コントロールの直下にポップアップメニューを表示する関数（高DPI対応版）
+; 指定コントロールの直下にポップアップメニューを表示する関数（高DPI・右端揃え対応版）
 ; ==============================================================================
-ShowPopupMenuUnderCtrl(guiName, ctrlVar, menuName) {
+ShowPopupMenuUnderCtrl(guiName, ctrlVar, menuName, alignRight := false) {
     GuiControlGet, hCtrl, %guiName%:Hwnd, %ctrlVar%
     if (!hCtrl)
         return
 
-    ; 物理スクリーン座標でコントロールの矩形（左・上・右・下）を直接取得
+    ; 物理スクリーン座標でコントロールの矩形（左・上・右・下）を取得
     VarSetCapacity(rc, 16, 0)
     DllCall("GetWindowRect", "Ptr", hCtrl, "Ptr", &rc)
-    showX := NumGet(rc, 0, "Int")  ; 左端 (Left)
     showY := NumGet(rc, 12, "Int") ; 下端 (Bottom)
 
+    if (alignRight) {
+        showX := NumGet(rc, 8, "Int") ; 右端 (Right)
+        hMenu := MenuGetHandle(menuName)
+        if (hMenu) {
+            Gui, %guiName%:+LastFoundExist
+            hOwner := WinExist()
+            ; 0x0008 = TPM_RIGHTALIGN（指定したX座標がメニューの右端になる＝左側に開く）
+            DllCall("TrackPopupMenuEx", "Ptr", hMenu, "UInt", 0x0008, "Int", showX, "Int", showY, "Ptr", hOwner, "Ptr", 0)
+            return
+        }
+    }
+
+    showX := NumGet(rc, 0, "Int") ; 左端 (Left)
     CoordMode, Menu, Screen
     Menu, %menuName%, Show, %showX%, %showY%
     CoordMode, Menu, Relative
@@ -7729,7 +8708,7 @@ For index, ctrlVar in SaveControls {
 		continue
 
 	;Disable_〜 もGUIコントロールではなく直接変数へ代入する
-	If (SubStr(ctrlVar, 1, 4) = "Opt_" || SubStr(ctrlVar, 1, 5) = "Path_" || SubStr(ctrlVar, 1, 8) = "Disable_") {
+	If (SubStr(ctrlVar, 1, 4) = "Opt_" || SubStr(ctrlVar, 1, 5) = "Path_" || SubStr(ctrlVar, 1, 8) = "Disable_" || ctrlVar = "MaxHistoryItems") {
 		if (SubStr(ctrlVar, 1, 4) = "Opt_")
 			%ctrlVar% := (val = 1) ? 1 : 0
 		else

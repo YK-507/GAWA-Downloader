@@ -10,7 +10,7 @@ Designed for users who want fine-grained control over format sorting (`-S`), sit
 
 | Standard View (Default) | Mini View |
 | :---: | :---: |
-| <img src="images/MainWindow_std.png" alt="Standard View" width="420"> | <img src="images/MainWindow_mini.png" alt="Mini View" width="420"> |
+| <img src="images/MainWindow_en_std.png" alt="Standard View" width="420"> | <img src="images/MainWindow_en_mini.png" alt="Mini View" width="420"> |
 
 ---
 
